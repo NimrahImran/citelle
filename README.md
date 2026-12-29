@@ -16,7 +16,7 @@ Built by **Nimra Imran**, AI Engineer.
 
 | Workspace | Why RAG: the same question, two ways |
 |---|---|
-| ![Workspace: library, chat with a cited answer, and sources](docs/workspace.png) | ![A film on a café table comparing web search and Citelle](docs/why-rag.png) |
+| ![Workspace: library, chat with a cited answer, and sources](docs/workspace.png) | ![A film on a café table comparing web search and Citelle](docs/why-rag-film.png) |
 
 | Neural Ink | Under the hood |
 |---|---|
