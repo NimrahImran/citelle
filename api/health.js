@@ -15,7 +15,8 @@ export default async function handler(req, res) {
   };
   if (out.semantic && req.query?.models === '1') {
     const m = await listModels();
-    out.models = { generation: m.generation.slice(0, 3), embedding: m.embedding.slice(0, 2) };
+    // The whole fallback chain for answers, in the order it is tried (Gemma models last).
+    out.models = { generation: m.generation, embedding: m.embedding.slice(0, 2) };
   }
   // ?selftest=1 runs a tiny live check of translation and embeddings (rate limited).
   if (out.semantic && req.query?.selftest === '1' && !rateLimited(req, 'selftest', 5)) {
