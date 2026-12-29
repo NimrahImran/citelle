@@ -14,7 +14,7 @@ function withCites(text, onCite, active, sources) {
     const m = /^\[(\d+(?:,\s*\d+)*)\]$/.exec(part);
     if (!m) return part.replace(/\*\*(.+?)\*\*/g, '$1');
     return m[1].split(/,\s*/).map((n) => (
-      <button key={`${i}-${n}`} type="button" className={`cite${active === Number(n) ? ' on' : ''}`} onClick={() => onCite(Number(n))}
+      <button key={`${i}-${n}`} type="button" className={`cite${active === Number(n) ? ' on' : ''}`} onClick={(e) => onCite(Number(n), e)}
         title={sources?.[n - 1] ? `${sources[n - 1].file}, page ${sources[n - 1].page}` : `Source ${n}`}
         aria-label={sources?.[n - 1] ? `Open source: ${sources[n - 1].file}, page ${sources[n - 1].page}` : `Open source ${n}`}>
         {sources?.[n - 1] ? `p. ${sources[n - 1].page}` : n}

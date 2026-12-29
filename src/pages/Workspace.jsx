@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { checkForUpdate, useUpdateAvailable } from '../lib/version.js';
 import { useSearchParams, Link } from 'react-router-dom';
+import PageLightbox from '../components/PageLightbox.jsx';
 import { useLibrary } from '../useLibrary.js';
 import { ask, addFiles, removeDoc, toggleDoc } from '../lib/library.js';
 import { SETTINGS, terms } from '../lib/rag.js';
 import Answer from '../components/Answer.jsx';
-import PdfPage from '../components/PdfPage.jsx';
-import { Upload, Trash, Send, ShieldX, Sparkle, Files, Quote, Refresh, Code } from '../components/Icons.jsx';
+import { Upload, Trash, Send, ShieldX, Files, Quote, Refresh, Code, Logo, ArrowUpRight } from '../components/Icons.jsx';
 
 const SUGGESTED = [
   { tag: 'RAG', q: 'Why do RAG systems overlap their chunks?' },
@@ -55,7 +55,7 @@ function LibraryPanel({ lib, onPick, show }) {
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); take(e.dataTransfer.files); }}
         >
-          <Upload size={22} style={{ color: 'var(--royal)' }} />
+          <Upload size={24} />
           <b>Add your PDFs</b>
           <span>Drop files or click to browse · up to {SETTINGS.maxFiles} PDFs, {SETTINGS.maxFileMB} MB each</span>
           <input ref={input} type="file" accept="application/pdf,.pdf" multiple className="sr-only" onChange={(e) => { take(e.target.files); e.target.value = ''; }} />
@@ -107,7 +107,7 @@ function LibraryPanel({ lib, onPick, show }) {
   );
 }
 
-function SourcesPanel({ turn, active, setActive, lib, show }) {
+function SourcesPanel({ turn, active, setActive, lib, show, openPage }) {
   const docById = useMemo(() => Object.fromEntries(lib.docs.map((d) => [d.id, d])), [lib.docs]);
   const list = turn?.final?.sources || [];
   const hits = turn?.retrieval?.hits || [];
@@ -122,10 +122,10 @@ function SourcesPanel({ turn, active, setActive, lib, show }) {
       </div>
       <div className="panel-body">
         {!turn && (
-          <div style={{ color: 'var(--muted)', fontSize: 14 }}>
-            <Quote size={26} style={{ color: 'var(--royal)', marginBottom: 10 }} />
-            <p style={{ margin: 0 }}>Ask a question and the passages used for the answer appear here, with their file, page and match score.</p>
-            <p style={{ margin: '12px 0 0' }}>Click a numbered chip in the answer to open the real page.</p>
+          <div className="sources-empty">
+            <Quote size={28} />
+            <p style={{ margin: 0 }}>Ask a question and the passages behind the answer appear here, with their file, page and how closely each one matched.</p>
+            <p style={{ margin: '12px 0 0' }}>Tap a coral page chip in the answer to open the real page.</p>
           </div>
         )}
         {turn && turn.final?.refused && (
@@ -149,16 +149,12 @@ function SourcesPanel({ turn, active, setActive, lib, show }) {
                 <p className="source-text" dir="auto">{highlight(c.text, turn.q)}</p>
                 {h && (
                   <div className="score">
-                    {h.semantic != null && <><span>meaning</span><span className="bar" style={{ maxWidth: 90 }}><i style={{ width: `${Math.max(0, h.semantic) * 100}%` }} /></span><b style={{ color: 'var(--royal)' }}>{Math.round(h.semantic * 100)}%</b></>}
+                    {h.semantic != null && <><span>meaning</span><span className="bar" style={{ maxWidth: 90 }}><i style={{ width: `${Math.max(0, h.semantic) * 100}%` }} /></span><b style={{ color: 'var(--coral-2)' }}>{Math.round(h.semantic * 100)}%</b></>}
                     {h.keyword ? <span style={{ marginLeft: 'auto' }}>keyword {h.keyword.toFixed(1)}</span> : null}
                   </div>
                 )}
               </button>
-              {on && docById[c.docId] && (
-                <div className="page-preview">
-                  <PdfPage docKey={c.docId} src={docById[c.docId].url || docById[c.docId].data} pageIndex={c.pageIndex} width={330} label={`${c.file}, page ${c.page}`} />
-                </div>
-              )}
+              {docById[c.docId] && <button type="button" className="open-page" onClick={(e) => openPage(i + 1, e)}>Open page {c.page} <ArrowUpRight size={14} /></button>}
             </article>
           );
         })}
@@ -176,6 +172,7 @@ export default function Workspace() {
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState(null);
   const [tab, setTab] = useState('chat');
+  const [lightbox, setLightbox] = useState(null);
   const scroller = useRef(null);
   const box = useRef(null);
   const last = turns[turns.length - 1];
@@ -214,11 +211,16 @@ export default function Workspace() {
   }
 
   const pick = (q) => { setText(q); setTab('chat'); box.current?.focus(); };
-  const cite = (n) => { setActive(n); if (window.matchMedia('(max-width: 1060px)').matches) setTab('sources'); };
+  // A page chip opens the cited page out of the chip itself, and marks the source in the panel.
+  const cite = (n, e) => {
+    setActive(n);
+    const r = e?.currentTarget?.getBoundingClientRect?.();
+    setLightbox({ n, origin: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null });
+  };
   const statusLabel = { search: 'Searching your documents', write: 'Writing a cited answer', stream: '' };
 
   return (
-    <div className="container">
+    <div className="app-shell"><div className="container">
       <div className="space-tabs" role="tablist" aria-label="Workspace panels">
         {[['library', 'Library'], ['chat', 'Chat'], ['sources', 'Sources']].map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
@@ -239,8 +241,8 @@ export default function Workspace() {
             {!turns.length && (
               <div className="empty">
                 <span className="kicker">Demo library loaded</span>
-                <h2>Ask Neural Ink anything, or add your own PDFs.</h2>
-                <p className="muted" style={{ margin: 0 }}>Answers cite the file and page. If the documents don't cover a question, Citelle says so instead of guessing.</p>
+                <h2>What would you like <em className="accent">to know?</em></h2>
+                <p className="muted" style={{ margin: 0, maxWidth: 560 }}>Ask Neural Ink anything, or add your own PDFs on the left. Every answer cites its file and page, and if your documents don't cover a question, Citelle says so instead of guessing.</p>
                 <div className="suggest">
                   {SUGGESTED.map((s) => <button key={s.q} onClick={() => run(s.q)} disabled={!lib.ready}><span>{s.tag.toUpperCase()}</span>{s.q}</button>)}
                 </div>
@@ -250,10 +252,12 @@ export default function Workspace() {
               <div key={t.id} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div className="msg-user" dir="auto">{t.q}</div>
                 <div className="msg-ai">
-                  <span className="ai-mark"><i /></span>
+                  <span className="ai-mark"><Logo size={22} tile={false} /></span>
                   <div className="ai-body">
-                    {!t.final && !t.text && <span className="thinking"><i /><i /><i /> {statusLabel[t.status] || 'Working'}…</span>}
-                    {!t.final && t.text && <Answer text={t.text} onCite={cite} active={null} streaming sources={t.retrieval?.hits?.map((h) => h.chunk)} />}
+                    {!t.final && !t.text && (t.status === 'search'
+                      ? <span className="scan"><span className="pages"><i /><i /><i /><i /></span>Searching your documents…</span>
+                      : <span className="thinking"><i /><i /><i /> {statusLabel[t.status] || 'Working'}…</span>)}
+                    {!t.final && t.text && <div className="answer-card streaming"><Answer text={t.text} onCite={cite} active={null} streaming sources={t.retrieval?.hits?.map((h) => h.chunk)} /></div>}
                     {t.final?.error && <div className="refusal"><ShieldX size={20} style={{ color: 'var(--coral)', flex: 'none' }} /><div><b>Something went wrong</b><span>Please try again in a moment.</span></div></div>}
                     {t.final?.refused && (
                       <div className="refusal">
@@ -262,7 +266,7 @@ export default function Workspace() {
                       </div>
                     )}
                     {t.final && !t.final.refused && t.final.text && (
-                      <Answer text={t.final.text} onCite={cite} active={t === last ? active : null} sources={t.final.sources} />
+                      <div className="answer-card"><Answer text={t.final.text} onCite={(n, e) => { if (t === last) cite(n, e); }} active={t === last ? active : null} sources={t.final.sources} /></div>
                     )}
                     {t.final?.quotes && (
                       <>
@@ -271,7 +275,7 @@ export default function Workspace() {
                           const src = t.final.sources[qt.source - 1];
                           return (
                             <div key={i} className="passage">
-                              <div className="passage-top"><Files size={14} />{src?.file}<button className="cite" style={{ marginLeft: 'auto' }} onClick={() => cite(qt.source)}>p. {src?.page}</button></div>
+                              <div className="passage-top"><Files size={14} />{src?.file}<button className="cite" style={{ marginLeft: 'auto' }} onClick={(e) => { if (t === last) cite(qt.source, e); }}>p. {src?.page}</button></div>
                               <p dir="auto">{qt.quote}</p>
                             </div>
                           );
@@ -282,14 +286,14 @@ export default function Workspace() {
                       <div className="src-row">
                         <span className="lbl">Sources</span>
                         {t.final.sources.map((c, i) => (t.final.used.includes(i + 1) || t.final.quotes) && (
-                          <button key={c.id} className="src-chip" onClick={() => { if (t === last) cite(i + 1); }}>
-                            <Files size={13} />{c.file} · page {c.page}
+                          <button key={c.id} className="src-chip" onClick={(e) => { if (t === last) cite(i + 1, e); }} disabled={t !== last} title={t !== last ? 'Sources of the latest answer can be opened' : undefined}>
+                            <Files size={13} /><span>{c.file}</span> · page {c.page}
                           </button>
                         ))}
                       </div>
                     )}
                     {t.retrieval?.translated && <span className="translated">Searched in English as: <b>{t.retrieval.translated}</b></span>}
-                    {t.final?.model && <span style={{ fontSize: 11.5, color: 'var(--dim)' }}>Answered by {t.final.model} from {t.final.sources.length} retrieved passages</span>}
+                    {t.final?.model && <span className="meta-line">Answered by {t.final.model} from {t.final.sources.length} retrieved passages</span>}
                   </div>
                 </div>
               </div>
@@ -306,12 +310,20 @@ export default function Workspace() {
               />
               <button className="send" type="submit" disabled={busy || !text.trim() || !lib.ready} aria-label="Send question"><Send size={18} /></button>
             </div>
-            <div className="hint"><span>Enter to send · Shift + Enter for a new line</span><Link to="/technical"><Code size={13} style={{ display: 'inline', verticalAlign: -2 }} /> How retrieval works</Link></div>
+            <div className="hint"><span className="langs"><span>English</span><span>اردو</span><span>Roman Urdu</span></span><Link to="/why-rag#under-the-hood"><Code size={13} style={{ display: 'inline', verticalAlign: -2 }} /> How retrieval works</Link></div>
           </form>
         </section>
 
-        <SourcesPanel turn={last} active={active} setActive={setActive} lib={lib} show={tab === 'sources'} />
+        <SourcesPanel turn={last} active={active} setActive={setActive} lib={lib} show={tab === 'sources'} openPage={cite} />
       </div>
-    </div>
+      {lightbox && last?.final?.sources?.[lightbox.n - 1] && (
+        <PageLightbox
+          source={last.final.sources[lightbox.n - 1]}
+          doc={lib.docs.find((d) => d.id === last.final.sources[lightbox.n - 1].docId)}
+          origin={lightbox.origin}
+          onClose={() => setLightbox(null)}
+        />
+      )}
+    </div></div>
   );
 }

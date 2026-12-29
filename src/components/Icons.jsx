@@ -1,21 +1,28 @@
 // Stroke icons drawn for Citelle. Decorative by default (aria-hidden).
+import { useId } from 'react';
+
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' };
 const I = ({ size = 20, children, ...rest }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" {...rest}><g {...P}>{children}</g></svg>
 );
 
-export const Logo = ({ size = 32 }) => (
-  <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-    <defs><linearGradient id="logo-t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#2A60C8" /><stop offset="1" stopColor="#0F2D6B" /></linearGradient></defs>
-    <rect width="64" height="64" rx="16" fill="url(#logo-t)" />
-    <path d="M19 13h18l9 9v22a4 4 0 0 1-4 4H19a4 4 0 0 1-4-4V17a4 4 0 0 1 4-4z" fill="#FAF9F6" />
-    <path d="M37 13v6a3 3 0 0 0 3 3h6z" fill="#C9E2F5" />
-    <rect x="21" y="27" width="16" height="3.2" rx="1.6" fill="#1E4FB0" />
-    <rect x="21" y="34" width="11" height="3.2" rx="1.6" fill="#8CC3EB" />
-    <circle cx="44" cy="45" r="10.5" fill="#8CC3EB" stroke="#0F2D6B" strokeWidth="2.5" />
-    <path d="M39.6 45.3l3 3 5.6-6" fill="none" stroke="#0F2D6B" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
+// The Citelle mark: a "C" whose opening holds a page chip, the same chip every answer uses
+// to show its page. Gradient ids are unique per instance so several logos can share a page.
+export const Logo = ({ size = 32, tile = true }) => {
+  const id = useId().replace(/:/g, '');
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" fill="none">
+      <defs>
+        <linearGradient id={`t${id}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#301C2F" /><stop offset="1" stopColor="#040511" /></linearGradient>
+        <linearGradient id={`c${id}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#F5CAC9" /><stop offset=".45" stopColor="#D26861" /><stop offset="1" stopColor="#6B354C" /></linearGradient>
+      </defs>
+      {tile && <rect width="64" height="64" rx="15" fill={`url(#t${id})`} stroke="rgba(245,202,201,.18)" />}
+      <path d="M44.5 19.5A17 17 0 1 0 44.5 44.5" stroke={`url(#c${id})`} strokeWidth="8" strokeLinecap="round" />
+      <rect x="38.5" y="25.5" width="16" height="13" rx="3.5" fill="#D26861" />
+      <path d="M42.5 30H50.5M42.5 34H47.5" stroke="#F5CAC9" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+};
 export const Arrow = (p) => <I {...p}><path d="M4 12h15M13 6l6 6-6 6" /></I>;
 export const ArrowUpRight = (p) => <I {...p}><path d="M7 17 17 7M8 7h9v9" /></I>;
 export const Play = (p) => <I {...p}><circle cx="12" cy="12" r="9" /><path d="M10 8.5v7l6-3.5z" fill="currentColor" /></I>;
@@ -46,6 +53,11 @@ export const Gauge = (p) => <I {...p}><path d="M4 16a8 8 0 1 1 16 0" /><path d="
 export const Refresh = (p) => <I {...p}><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></I>;
 export const Terminal = (p) => <I {...p}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 9 3 3-3 3M13 15h4" /></I>;
 export const Plus = (p) => <I {...p}><path d="M12 5v14M5 12h14" /></I>;
+export const XMark = (p) => <I {...p}><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6M15 9l-6 6" /></I>;
+export const CheckCircle = (p) => <I {...p}><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.8 2.8L16.5 9.5" /></I>;
+export const Pause = (p) => <I {...p}><path d="M9 6v12M15 6v12" /></I>;
+export const Inbox = (p) => <I {...p}><path d="M4 13h4l1.5 2.5h5L16 13h4" /><path d="M5.5 5h13L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5z" /></I>;
+export const Search = (p) => <I {...p}><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></I>;
 
 // Clean line icons for the service tiles: one colour, rounded strokes, generous spacing.
 const L = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' };

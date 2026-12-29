@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
+import Book3D from '../components/Book3D.jsx';
 import { useLibrary } from '../useLibrary.js';
 import PdfPage from '../components/PdfPage.jsx';
-import { ChevronL, Chevron, Download, Sparkle, Book as BookIcon } from '../components/Icons.jsx';
+import { ChevronL, Chevron, Download, Sparkle, Book as BookIcon, Arrow } from '../components/Icons.jsx';
 
 const ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
 
@@ -61,8 +62,26 @@ export default function BookPage() {
     return () => window.removeEventListener('keydown', on);
   }, [total]);
 
+  const chapters = book?.chapters?.filter((c) => c.num !== '◇').length || 10;
   return (
     <div className="container">
+      <header className="book-hero">
+        <div>
+          <span className="kicker">The demo library</span>
+          <h1>Neural <em className="accent">Ink</em></h1>
+          <p>An illustrated guide to artificial intelligence and data science, written for Citelle: Python, statistics, machine learning, deep learning, language models and RAG, with diagrams, worked code and review questions in every chapter.</p>
+          <div className="book-meta">
+            <span className="chip">{total} pages</span><span className="chip">{chapters} chapters</span><span className="chip">Clickable contents</span><span className="chip">Glossary and references</span>
+          </div>
+          <div className="hero-actions">
+            <a href="#reader" className="btn btn-primary">Start reading <Arrow size={17} /></a>
+            <Link to={`/workspace?q=${encodeURIComponent('What will I learn from Neural Ink?')}`} className="btn btn-ghost"><Sparkle size={16} />Ask the book</Link>
+            <a href="/neural-ink.pdf" download className="btn btn-ghost"><Download size={16} />PDF</a>
+          </div>
+        </div>
+        <Book3D />
+      </header>
+      <div className="reader-wrap" id="reader">
       <div className="space-tabs" role="tablist" aria-label="Reader panels">
         {[['topics', 'Chapters'], ['page', 'Page'], ['sub', 'Sections']].map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
@@ -123,6 +142,7 @@ export default function BookPage() {
             )}
           </div>
         </section>
+      </div>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 // GET /api/health  Reports which features are configured. Never returns secrets.
 import { hasKey, listModels, embedTexts, translateQuery, streamAnswer, readPageImage } from './_lib/gemini.js';
 import { OCR_SAMPLE, OCR_SAMPLE_TEXT } from './_lib/ocr-sample.js';
+import { inboxConfigured } from './_lib/inbox.js';
 import { send, rateLimited } from './_lib/http.js';
 
 export default async function handler(req, res) {
@@ -8,6 +9,7 @@ export default async function handler(req, res) {
     status: 'ok',
     semantic: hasKey(),
     email: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
+    inbox: inboxConfigured() && Boolean(process.env.INBOX_PASSWORD),
     time: new Date().toISOString(),
     version: (process.env.VERCEL_GIT_COMMIT_SHA || 'dev').slice(0, 12),
   };

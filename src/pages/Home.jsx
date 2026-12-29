@@ -1,226 +1,247 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import HeroScene from '../components/HeroScene.jsx';
-import {
-  Logo, Arrow, Play, Files, Quote, Shield, Upload, Scissors, Compass, Sparkle, Lock, Layers, Wave, Globe, Code, Book, Download, Check,
-} from '../components/Icons.jsx';
-import PAGES from '../data/book-pages.json';
+import { useReveal, useTilt } from '../lib/useReveal.js';
+import Book3D from '../components/Book3D.jsx';
+import { Arrow, ArrowUpRight, CheckCircle, XMark, Logo, Files } from '../components/Icons.jsx';
 
-const P = PAGES['s7-3'];
+const RoomScene = lazy(() => import('../components/RoomScene.jsx'));
 
-function useTilt() {
-  const [tilt, setTilt] = useState({ x: 0, y: 0 });
-  const raf = useRef(0);
+// Real questions with their real answer pages in Neural Ink, plus one the book cannot answer.
+const DEMO = [
+  { q: 'Why do RAG systems overlap their chunks?', a: 'So an idea cut at a chunk boundary still appears whole in one chunk.', page: '51', sec: '7.3 Chunking and overlap' },
+  { q: 'Overfitting kya hota hai?', a: 'Jab model training data ko ratta laga leta hai: purane data par behtareen, naye data par kamzor.', page: '24', sec: '3.6 Overfitting and regularization' },
+  { q: 'Who won the 2022 football World Cup?', a: null },
+];
+
+function HeroChat() {
+  const [i, setI] = useState(0);
+  const [q, setQ] = useState('');
+  const [a, setA] = useState('');
+  const [phase, setPhase] = useState('q');
+  const ref = useRef(null);
+  useTilt(ref, { max: 9, base: { x: 4, y: -10 } });
+
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || window.matchMedia('(hover: none)').matches) return undefined;
-    const on = (e) => {
-      cancelAnimationFrame(raf.current);
-      raf.current = requestAnimationFrame(() => setTilt({ x: (e.clientX / window.innerWidth - 0.5) * 2, y: (e.clientY / window.innerHeight - 0.5) * 2 }));
+    const item = DEMO[i];
+    const answer = item.a || "Not in your documents. Citelle only answers from your files, so it won't guess.";
+    let n = 0;
+    let timer;
+    setQ(''); setA(''); setPhase('q');
+    const typeQ = () => {
+      n += 1; setQ(item.q.slice(0, n));
+      if (n < item.q.length) timer = setTimeout(typeQ, 38);
+      else { setPhase('think'); timer = setTimeout(() => { n = 0; setPhase('a'); typeA(); }, 900); }
     };
-    window.addEventListener('pointermove', on, { passive: true });
-    return () => { window.removeEventListener('pointermove', on); cancelAnimationFrame(raf.current); };
-  }, []);
-  return tilt;
-}
+    const typeA = () => {
+      n += 2; setA(answer.slice(0, n));
+      if (n < answer.length) timer = setTimeout(typeA, 24);
+      else { setPhase('done'); timer = setTimeout(() => setI((x) => (x + 1) % DEMO.length), 3600); }
+    };
+    timer = setTimeout(typeQ, 700);
+    return () => clearTimeout(timer);
+  }, [i]);
 
-function Demo({ tilt }) {
-  const m = (k) => ({ transform: `translate3d(${(tilt.x * k).toFixed(1)}px, ${(tilt.y * k).toFixed(1)}px, 0)` });
+  const item = DEMO[i];
   return (
-    <div className="demo" aria-label="Example: a question answered from page 51 of a PDF">
-      <div className="demo-glow" />
-      <div className="float pdf-card" style={m(-5)} aria-hidden="true">
-        <div className="pdf-bar">
-          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Files size={14} />Neural_Ink.pdf</span>
-          <span style={{ color: '#8CC3EB' }}>Page {P}</span>
-        </div>
-        <div className="pdf-body">
-          <span className="k">CHAPTER 7 · RETRIEVAL</span>
-          <h3>7.3 Chunking and overlap</h3>
-          <p>Before indexing, long documents are split into chunks of a few hundred tokens. <mark>Overlap repeats a few sentences between neighbouring chunks, so an idea cut at a boundary is still found whole.</mark></p>
-          <div className="pdf-lines"><i style={{ width: '96%' }} /><i style={{ width: '88%' }} /><i style={{ width: '92%' }} /><i style={{ width: '60%' }} /></div>
-          <p>Typical settings are 300 to 800 tokens per chunk with 50 to 100 tokens of overlap.</p>
-          <div className="pdf-lines"><i style={{ width: '90%' }} /><i style={{ width: '74%' }} /></div>
-        </div>
-      </div>
-
-      <svg className="connector" viewBox="0 0 90 60" aria-hidden="true"><path d="M2 8 C40 8 50 52 88 52" fill="none" stroke="#1E4FB0" strokeWidth="1.6" strokeDasharray="4 5" /><circle cx="2" cy="8" r="3.5" fill="#1E4FB0" /><circle cx="88" cy="52" r="3.5" fill="#8CC3EB" stroke="#1E4FB0" strokeWidth="1.5" /></svg>
-
-      <div className="float answer-card" style={m(6)}>
-        <div className="answer-head">
-          <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}><Logo size={22} />Citelle</span>
-          <span className="badge badge-green"><Check size={13} />Answer found</span>
-        </div>
-        <div className="q-bubble">What is chunk overlap, and why does it matter?</div>
-        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, color: 'var(--ink-2)' }}>
-          Overlap repeats a few sentences between neighbouring chunks, so an idea cut at a boundary can still be found whole during search. <span className="cite">p. {P}</span>
-        </p>
-        <div className="src-pill">
-          <span className="num">1</span>
-          <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <b style={{ fontSize: 13 }}>Neural_Ink.pdf · page {P}</b>
-            <span style={{ fontSize: 12, color: 'var(--muted)' }}>Section 7.3 · 91% meaning match</span>
-          </span>
+    <div className="hero-chat" aria-hidden="true">
+      <div className="tilt" ref={ref} style={{ transform: 'rotateX(var(--rx)) rotateY(var(--ry))' }}>
+        <div className="mini">
+          <div className="mini-head"><Logo size={20} />Citelle · Neural_Ink.pdf<span className="live">live</span></div>
+          <div className="mini-q">{q}{phase === 'q' && <span className="caret" />}</div>
+          {phase !== 'q' && (
+            <div className={`mini-a${item.a ? '' : ' refuse'}`}>
+              {phase === 'think' ? <span className="thinking"><i /><i /><i /> Reading the book</span> : <>{a}{phase === 'done' && item.a && <span className="cite">p. {item.page}</span>}{phase === 'a' && <span className="caret" />}</>}
+            </div>
+          )}
+          <div className="mini-src"><Files size={13} />{phase === 'done' ? (item.a ? `Neural_Ink.pdf · page ${item.page} · ${item.sec}` : 'No passage was close enough: refused') : 'Searching 127 passages by meaning'}</div>
         </div>
       </div>
     </div>
   );
 }
 
-const STEPS = [
-  { icon: Upload, title: 'Upload your PDFs', text: 'Drop in one file or a whole library. Text is read page by page, keeping each printed page number.' },
-  { icon: Scissors, title: 'Chunk with overlap', text: 'Pages are split into short passages that share a strip of text, so no idea is cut in half.' },
-  { icon: Compass, title: 'Search by meaning', text: 'Embeddings match what you mean, not the words you typed, and keyword search catches exact terms.' },
-  { icon: Quote, title: 'Answer with the page', text: 'The model writes only from the passages found, cites every claim, and refuses when nothing fits.' },
-];
-
-const FEATURES = [
-  { icon: Files, title: 'Multi-PDF library', text: 'Ask across up to eight PDFs at once, or switch files on and off to narrow the search.' },
-  { icon: Quote, title: 'Page-level citations', text: 'Every claim carries a numbered chip. Click it to see the passage and the real page it came from.' },
-  { icon: Shield, title: 'Honest refusals', text: 'A similarity threshold and a strict prompt stop the system from inventing answers.' },
-  { icon: Layers, title: 'Hybrid retrieval', text: 'Semantic vectors and BM25 keyword scores are fused, so meaning and exact terms both count.' },
-  { icon: Lock, title: 'Private by design', text: 'PDFs are parsed in your browser and never stored on a server. Close the tab and they are gone.' },
-  { icon: Wave, title: 'Streaming answers', text: 'Answers appear word by word, with an automatic fallback model if one is busy.' },
-  { icon: Globe, title: 'English and Roman Urdu', text: 'Ask in either language. Citelle replies in the language of the question.' },
-  { icon: Code, title: 'Inspectable pipeline', text: 'A technical view shows chunks, scores, thresholds and live evaluation for engineering teams.' },
-];
-
-const CHAPTERS = ['Python for data', 'Statistics', 'Machine learning', 'Deep learning', 'NLP', 'LLMs', 'RAG systems', 'MLOps', 'Capstone'];
-
-export default function Home() {
-  const tilt = useTilt();
+function Hero() {
+  const [ready, setReady] = useState(false);
   return (
-    <>
-      <section className="hero">
-        <HeroScene tilt={tilt} />
-        <div className="container hero-inner">
-          <div className="hero-copy">
-            <span className="eyebrow"><span className="dot" />Retrieval-augmented answers for your documents</span>
-            <h1>Ask your PDFs.<br /><em>Get cited answers.</em></h1>
-            <p className="hero-lead">Drop in one PDF or a whole library. Citelle searches by meaning, answers with the exact file and page number, and says so plainly when the answer isn't there.</p>
-            <div className="hero-actions">
-              <Link to="/workspace" className="btn btn-primary">Try the live demo <Arrow size={17} /></Link>
-              <a href="#how" className="btn btn-ghost"><Play size={17} />See how it works</a>
-            </div>
-            <div className="hero-feats">
-              <div className="hero-feat"><Files size={22} style={{ color: 'var(--royal)' }} /><b>Multiple PDFs</b><span>Search one file or a whole folder at once</span></div>
-              <div className="hero-feat"><Quote size={22} style={{ color: 'var(--royal)' }} /><b>Page-level citations</b><span>Every claim names its file and page</span></div>
-              <div className="hero-feat"><Shield size={22} style={{ color: 'var(--royal)' }} /><b>Refuses when unsure</b><span>No source found, no made-up answer</span></div>
-            </div>
-          </div>
-          <div>
-            <Demo tilt={tilt} />
-            <div className="demo-foot">
-              <span><span className="step-dot">1</span>Upload your PDFs</span><span className="ln" />
-              <span><span className="step-dot">2</span>Search by meaning</span><span className="ln" />
-              <span><span className="step-dot" style={{ background: 'var(--royal)', color: '#fff' }}>3</span>Answer with the page</span>
-            </div>
+    <section className="hero" aria-label="Citelle">
+      <Suspense fallback={null}><RoomScene onReady={() => setReady(true)} /></Suspense>
+      <div className="hero-ui" style={{ opacity: ready ? 1 : 0, transition: 'opacity 1.2s ease .5s' }}>
+        <div className="hero-top">
+          <span className="hero-tag">Retrieval-augmented generation</span>
+          <span className="hero-tag" style={{ textAlign: 'right' }}>Live demo · 84-page book</span>
+        </div>
+        <div className="hero-card">
+          <h1>Your documents, <em className="accent">ready to answer.</em></h1>
+          <p>Ask in English, Urdu or Roman Urdu. Every answer shows the file and page it came from, and if your files don't say it, Citelle tells you so.</p>
+          <div className="hero-actions">
+            <Link to="/workspace" className="btn btn-primary">Ask the demo book <Arrow size={17} /></Link>
+            <Link to="/why-rag" className="btn btn-ghost">Why not just Google?</Link>
           </div>
         </div>
-        <div className="container">
-          <div className="inside-strip">
-            <span className="serif">Inside Neural Ink</span>
-            {CHAPTERS.map((c) => <span key={c} className={`chip${c === 'RAG systems' ? ' on' : ''}`}>{c}</span>)}
-          </div>
-        </div>
-      </section>
-
-      <section className="section" id="how">
-        <div className="container">
-          <div className="section-head">
-            <span className="kicker">How it works</span>
-            <h2>From a pile of PDFs to an answer <em className="accent">you can check</em>.</h2>
-            <p>Four steps run every time you ask. The first two happen once per document; the last two run for every question.</p>
-          </div>
-          <div className="grid-4">
-            {STEPS.map((s, i) => (
-              <article className="card" key={s.title}>
-                <span className="step-n">0{i + 1}</span>
-                <span className="card-icon"><s.icon size={22} /></span>
-                <h3>{s.title}</h3>
-                <p>{s.text}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="section band">
-        <div className="container">
-          <div className="section-head">
-            <span className="kicker">Features</span>
-            <h2>Built for answers people <em className="accent">can trust</em>.</h2>
-            <p>The parts that make a document assistant useful in a real business: sources, refusals, privacy and speed.</p>
-          </div>
-          <div className="grid-4">
-            {FEATURES.map((f) => (
-              <article className="card" key={f.title}>
-                <span className="card-icon"><f.icon size={22} /></span>
-                <h3>{f.title}</h3>
-                <p>{f.text}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="container book-show">
-          <div className="book-stage"><div style={{ position: 'relative', width: 'min(330px, 78%)', zIndex: 1 }}><img className="book-front" style={{ width: '100%' }} src="/neural-ink-cover.jpg" alt="Neural Ink book cover" width="880" height="1100" loading="lazy" /><span className="book-spine" /></div></div>
-          <div>
-            <span className="kicker">The demo library</span>
-            <h2 className="serif" style={{ margin: '12px 0 0', fontSize: 'clamp(38px,5vw,60px)', lineHeight: 1.02 }}>Neural Ink, <em className="accent">a book you can question</em>.</h2>
-            <p className="muted" style={{ fontSize: 17, margin: '16px 0 0', maxWidth: 560 }}>An illustrated guide to AI and data science, written for Citelle's demo. Ask it anything from Python basics to RAG, and every answer points to a real page of the book.</p>
-            <div className="stat-row">
-              <div className="stat"><b>84</b><span>pages</span></div>
-              <div className="stat"><b>9</b><span>chapters</span></div>
-              <div className="stat"><b>40+</b><span>tested Python examples</span></div>
-              <div className="stat"><b>68</b><span>glossary terms</span></div>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-              <Link to="/workspace" className="btn btn-primary"><Sparkle size={17} />Ask the book</Link>
-              <Link to="/book" className="btn btn-ghost"><Book size={17} />Open the reader</Link>
-              <a href="/neural-ink.pdf" download className="btn btn-ghost"><Download size={17} />PDF</a>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="section dark-band">
-        <div className="container grid-2" style={{ alignItems: 'center', gap: 'clamp(24px,5vw,64px)' }}>
-          <div>
-            <span className="kicker">For technical teams</span>
-            <h2 className="serif" style={{ margin: '12px 0 0', fontSize: 'clamp(34px,4.4vw,52px)', lineHeight: 1.04 }}>Every step is visible.</h2>
-            <p className="muted" style={{ fontSize: 17, margin: '16px 0 26px' }}>Open the technical view to inspect retrieved chunks and their scores, move the refusal threshold, run the evaluation set and read the API reference.</p>
-            <Link to="/technical" className="btn btn-ghost"><Code size={17} />Open the technical view</Link>
-          </div>
-          <pre className="code" aria-label="Example API request">{`POST /api/answer
-{
-  "question": "Why do RAG systems overlap chunks?",
-  "sources": [
-    { "file": "Neural_Ink.pdf", "page": "${P}", "text": "Overlap repeats..." }
-  ]
+        <HeroChat />
+        <div className="hero-scroll"><span>Scroll</span><i /></div>
+      </div>
+    </section>
+  );
 }
 
-← {"type":"meta","model":"gemini-…-flash"}
-← {"type":"delta","text":"Overlap repeats a few sentences"}
-← {"type":"delta","text":" between neighbouring chunks [1]."}
-← {"type":"done"}`}</pre>
+function Steps() {
+  return (
+    <section className="section" id="how">
+      <div className="container">
+        <div className="section-head" data-reveal>
+          <span className="kicker">How an answer is made</span>
+          <h2>Three steps between your question and <em className="accent">its proof.</em></h2>
+          <p>This method is called RAG, retrieval-augmented generation. The AI is not retrained on your files. It looks up the right pages first and then writes only from them, like an open-book exam.</p>
         </div>
-      </section>
-
-      <section className="section">
-        <div className="container">
-          <div className="cta">
-            <span className="kicker">Work with me</span>
-            <h2 style={{ marginTop: 14 }}>Have documents your team keeps searching through?</h2>
-            <p>Policies, manuals, contracts, research or course notes: I build assistants that answer from them, with sources your team can verify.</p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'center' }}>
-              <Link to="/contact" className="btn btn-primary">Start a project <Arrow size={17} /></Link>
-              <Link to="/workspace" className="btn btn-ghost">Try it first</Link>
+        <div className="steps">
+          <article className="step" data-reveal>
+            <div className="step-text">
+              <span className="idx">/ 01</span>
+              <h3>Your files become a searchable library.</h3>
+              <p>Each PDF is read page by page and cut into short, overlapping passages. Every passage is turned into a list of numbers that captures its meaning, called an embedding.</p>
+              <span className="term"><b>embedding</b> 768 numbers per passage</span>
             </div>
+            <div className="step-visual">
+              <div className="pages3d">{[0, 1, 2, 3].map((k) => <div key={k} className="pg">{[90, 70, 84, 60, 76, 88, 52].map((w, j) => <i key={j} className={k === 3 && j === 2 ? 'hl' : ''} style={{ width: `${w}%` }} />)}</div>)}</div>
+              <div className="chunks">
+                <span><b>#118</b> Overlap repeats a few sentences…</span>
+                <span><b>#119</b> Chunks of a few hundred tokens…</span>
+                <span><b>#120</b> Each chunk gets an embedding…</span>
+                <span><b>#121</b> Never split across pages…</span>
+              </div>
+              <span className="label-line" style={{ left: 18, top: 18 }}>PDF pages</span>
+              <span className="label-line" style={{ left: 18, bottom: 18 }}>passages + page numbers<i /></span>
+            </div>
+          </article>
+
+          <article className="step" data-reveal>
+            <div className="step-text">
+              <span className="idx">/ 02</span>
+              <h3>Your question finds its pages.</h3>
+              <p>The question gets its own embedding and is compared with every passage by meaning, and by keywords too. The closest passages win. Urdu and Roman Urdu questions are searched in English and in their own words.</p>
+              <span className="term"><b>hybrid search</b> meaning + BM25 keywords</span>
+            </div>
+            <div className="step-visual">
+              <svg className="beams" viewBox="0 0 600 340" preserveAspectRatio="none" aria-hidden="true">
+                <defs><linearGradient id="beam" x1="0" x2="1"><stop offset="0" stopColor="#F5CAC9" stopOpacity=".1" /><stop offset="1" stopColor="#D26861" /></linearGradient></defs>
+                <path d="M250 170 C 300 170, 320 90, 370 92" />
+                <path d="M250 170 C 310 170, 320 170, 370 170" />
+                <path d="M250 170 C 300 170, 320 250, 370 248" />
+              </svg>
+              <div className="query-pill"><small>QUESTION</small>Why do RAG systems overlap chunks?</div>
+              <div className="matches">
+                <div className="match top">p. 51 · Chunking and overlap<div className="meter"><i style={{ '--w': '82%' }} />82%</div></div>
+                <div className="match">p. 50 · Embeddings<div className="meter"><i style={{ '--w': '61%' }} />61%</div></div>
+                <div className="match">p. 49 · RAG pipeline<div className="meter"><i style={{ '--w': '57%' }} />57%</div></div>
+              </div>
+            </div>
+          </article>
+
+          <article className="step" data-reveal>
+            <div className="step-text">
+              <span className="idx">/ 03</span>
+              <h3>The answer carries its proof.</h3>
+              <p>The AI writes only from the winning passages and puts a page chip on every claim. Tap a chip and the real page opens. If no passage is close enough, Citelle refuses instead of guessing.</p>
+              <span className="term"><b>refusal</b> below a 50% meaning match</span>
+            </div>
+            <div className="step-visual">
+              <div className="proof">
+                <div className="proof-card">Overlap repeats a few sentences between neighbouring chunks, so an idea cut at a boundary is still found whole <span className="cite">p. 51</span></div>
+                <div className="proof-page">{[80, 92, 70, 86].map((w, j) => <i key={j} style={{ width: `${w}%` }} />)}<i className="hl" style={{ width: '96%' }} />{[74, 88, 64].map((w, j) => <i key={`b${j}`} style={{ width: `${w}%` }} />)}<b>page 51</b></div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Facts() {
+  return (
+    <section className="container" aria-label="Facts">
+      <div className="facts" data-reveal>
+        <div className="fact"><b>84</b><span>pages in the demo book, Neural Ink</span></div>
+        <div className="fact"><b>127</b><span>passages searched by meaning for every question</span></div>
+        <div className="fact"><b>3</b><span>languages: English, Urdu and Roman Urdu</span></div>
+        <div className="fact"><b>8</b><span>PDFs at once, read in your browser</span></div>
+      </div>
+    </section>
+  );
+}
+
+function BookFeature() {
+  return (
+    <section className="section">
+      <div className="container book-feature">
+        <div data-reveal>
+          <span className="kicker">The demo library</span>
+          <h2 className="serif" style={{ fontSize: 'clamp(48px, 6vw, 86px)', margin: '16px 0 14px' }}>Neural Ink</h2>
+          <p className="muted" style={{ fontSize: 17.5, maxWidth: 520 }}>An 84-page illustrated guide to AI and data science, written for this project: Python, statistics, machine learning, deep learning, language models and RAG, with diagrams, code and review questions. It is the book Citelle answers from in the live demo.</p>
+          <div className="hero-actions" style={{ marginTop: 26 }}>
+            <Link to="/book" className="btn btn-primary">Read Neural Ink <Arrow size={17} /></Link>
+            <Link to={`/workspace?q=${encodeURIComponent('What will I learn from Neural Ink?')}`} className="btn btn-ghost">Ask it a question</Link>
           </div>
         </div>
+        <div data-reveal style={{ '--d': 2 }}><Book3D /></div>
+      </div>
+    </section>
+  );
+}
+
+function Versus() {
+  return (
+    <section className="section" style={{ paddingTop: 20 }}>
+      <div className="container">
+        <div className="section-head" data-reveal>
+          <span className="kicker">Why not just search the web?</span>
+          <h2>Google reads the world. <em className="accent">Citelle reads your files.</em></h2>
+        </div>
+        <div className="versus">
+          <div className="card" data-reveal>
+            <span className="idx">WEB AND AI SEARCH</span>
+            <h3>Great for public questions</h3>
+            <ul>
+              <li><XMark size={18} style={{ color: 'var(--dim)' }} />Answers from millions of public pages</li>
+              <li><XMark size={18} style={{ color: 'var(--dim)' }} />Can mix your file with what the web says</li>
+              <li><XMark size={18} style={{ color: 'var(--dim)' }} />Links to websites, not to the page in your document</li>
+            </ul>
+          </div>
+          <div className="card ours" data-reveal style={{ '--d': 1 }}>
+            <span className="idx">CITELLE</span>
+            <h3>Built for your own documents</h3>
+            <ul>
+              <li><CheckCircle size={18} style={{ color: 'var(--coral-2)' }} />Answers only from the files you give it</li>
+              <li><CheckCircle size={18} style={{ color: 'var(--coral-2)' }} />Shows the exact page behind every claim</li>
+              <li><CheckCircle size={18} style={{ color: 'var(--coral-2)' }} />Says "not in your documents" instead of guessing</li>
+            </ul>
+          </div>
+        </div>
+        <p style={{ marginTop: 26 }} data-reveal><Link to="/why-rag" className="btn btn-ghost">See the difference in action <ArrowUpRight size={16} /></Link></p>
+      </div>
+    </section>
+  );
+}
+
+export default function Home() {
+  const root = useRef(null);
+  useReveal(root);
+  return (
+    <div ref={root}>
+      <Hero />
+      <Steps />
+      <Facts />
+      <BookFeature />
+      <Versus />
+      <section className="container" style={{ paddingBottom: 40 }}>
+        <div className="cta-band" data-reveal>
+          <span className="kicker" style={{ justifyContent: 'center' }}>Try it with your own file</span>
+          <h2 style={{ marginTop: 14 }}>Bring a PDF. <em className="accent">Ask it anything.</em></h2>
+          <p>Policies, manuals, course notes, contracts. Files are read in your browser and never stored on a server.</p>
+          <Link to="/workspace" className="btn btn-primary">Open the workspace <Arrow size={17} /></Link>
+        </div>
       </section>
-    </>
+    </div>
   );
 }

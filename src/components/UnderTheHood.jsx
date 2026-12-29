@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useLibrary } from '../useLibrary.js';
 import { retrieve } from '../lib/library.js';
 import { SETTINGS, estimateTokens } from '../lib/rag.js';
-import { Gauge, Terminal, Shield, Layers, Code, Refresh, Check, ShieldX } from '../components/Icons.jsx';
+import { Gauge, Terminal, Shield, Layers, Code, Refresh, Check, ShieldX } from './Icons.jsx';
 import PAGES from '../data/book-pages.json';
 
 const SECTIONS = [
@@ -55,13 +55,13 @@ function Inspector({ lib }) {
           </div>
           {(res.candidates || []).slice(0, 8).map((c, i) => (
             <div key={c.index} className={`result-row${used.has(c.index) ? ' used' : ''}`}>
-              <span className="num" style={{ background: used.has(c.index) ? 'var(--royal)' : '#E3E8EF', color: used.has(c.index) ? '#fff' : 'var(--ink)' }}>{i + 1}</span>
+              <span className="num" style={{ background: used.has(c.index) ? 'var(--coral)' : 'rgba(245,202,201,.1)', color: used.has(c.index) ? '#fff' : 'var(--muted)' }}>{i + 1}</span>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 700 }}>{c.chunk.file} · page {c.chunk.page} <span style={{ color: 'var(--dim)', fontWeight: 500 }}>· {c.chunk.section}</span></div>
                 <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--muted)', lineHeight: 1.55 }}>{c.chunk.text.slice(0, 220)}…</p>
               </div>
               <div className="scores" style={{ fontSize: 12, color: 'var(--dim)', display: 'grid', gap: 4 }}>
-                <span>meaning <b style={{ color: 'var(--royal)' }}>{c.semantic != null ? `${Math.round(c.semantic * 100)}%` : '—'}</b></span>
+                <span>meaning <b style={{ color: 'var(--coral-2)' }}>{c.semantic != null ? `${Math.round(c.semantic * 100)}%` : '—'}</b></span>
                 <span>keyword <b style={{ color: 'var(--text)' }}>{c.keyword ? c.keyword.toFixed(2) : '—'}</b></span>
                 <span>{estimateTokens(c.chunk.text)} tokens</span>
               </div>
@@ -145,19 +145,20 @@ function Status() {
   const [s, setS] = useState(null);
   useEffect(() => { fetch('/api/health?models=1').then((r) => r.json()).then(setS).catch(() => setS({ status: 'offline' })); }, []);
   const row = (label, ok, text) => (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '10px 0', borderTop: '1px solid var(--line)', fontSize: 14 }}>
+    <div className="status-row">
       <span className="muted">{label}</span><b style={{ color: ok ? 'var(--green)' : 'var(--coral)' }}>{text}</b>
     </div>
   );
   return (
-    <div className="card" style={{ transform: 'none' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}><Terminal size={20} style={{ color: 'var(--royal)' }} /><b>Live system status</b></div>
+    <div className="status-card">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}><Terminal size={20} style={{ color: 'var(--coral)' }} /><b>Live system status</b></div>
       {!s && <span className="thinking"><i /><i /><i /> Checking</span>}
       {s && row('API', s.status === 'ok', s.status === 'ok' ? 'Online' : 'Offline')}
       {s && row('Embeddings + LLM', s.semantic, s.semantic ? 'Connected' : 'Not configured (keyword mode)')}
       {s?.models && row('Generation model', true, s.models.generation[0])}
       {s?.models && row('Embedding model', true, s.models.embedding[0])}
       {s && row('Contact email', s.email, s.email ? 'Connected' : 'Not configured')}
+      {s && 'inbox' in s && row('Message inbox', s.inbox, s.inbox ? 'Connected' : 'Not configured')}
     </div>
   );
 }
@@ -185,18 +186,22 @@ const API = [
 {"type":"done","model":"gemini-…-flash","finish":"STOP"}`,
   },
   { method: 'GET', path: '/api/health', text: 'Reports which features are configured. Never returns keys or secrets.', req: 'GET /api/health?models=1', res: `{ "status": "ok", "semantic": true, "email": true, "models": { ... } }` },
-  { method: 'POST', path: '/api/contact', text: 'Validates a contact message, filters bots with a hidden field and rate limits, then emails it to the owner through Gmail.', req: `{ "name": "Ayesha", "email": "ayesha@company.com", "service": "Document assistant", "message": "..." }`, res: `{ "ok": true }` },
+  { method: 'POST', path: '/api/contact', text: 'Validates a contact message, filters bots with a hidden field and rate limits, saves it to a private inbox and emails it to the owner.', req: `{ "name": "Ayesha", "email": "ayesha@company.com", "service": "Document assistant", "message": "..." }`, res: `{ "ok": true }` },
+  { method: 'POST', path: '/api/inbox', text: 'Lists or deletes saved contact messages. Requires the inbox password, compared on the server in constant time; repeated wrong attempts are rate limited.', req: `{ "password": "••••••••••", "action": "list" }`, res: `{ "messages": [{ "id": "...", "name": "Ayesha", "email": "...", "message": "...", "at": "2026-12-29T16:40:00Z" }] }` },
 ];
 
-export default function Technical() {
+// The technical view, shown under "Why RAG": architecture, a live retrieval inspector, an
+// evaluation you can run, settings, API reference, security and project structure.
+export default function UnderTheHood() {
   const lib = useLibrary();
   return (
-    <div className="container" style={{ paddingBottom: 80 }}>
-      <header className="page-head">
+    <section className="section" id="under-the-hood" style={{ paddingTop: 40 }}>
+      <div className="container">
+      <div className="section-head">
         <span className="kicker">Technical view</span>
-        <h1>Under the hood of <em className="accent">Citelle</em></h1>
+        <h2>Under the hood of <em className="accent">Citelle</em></h2>
         <p>Architecture, live retrieval, evaluation and API reference, for engineers and technical buyers who want to see exactly how answers are produced.</p>
-      </header>
+      </div>
       <nav className="tech-nav" aria-label="Technical sections">
         {SECTIONS.map(([id, l]) => <a key={id} href={`#${id}`} className="chip">{l}</a>)}
       </nav>
@@ -216,7 +221,7 @@ export default function Technical() {
               ['Hybrid search', 'Cosine over vectors plus BM25, fused with reciprocal rank fusion', 'searchVectors() · searchBM25() · fuse()'],
               ['Decision', `Refuse below ${Math.round(SETTINGS.minSemantic * 100)}% meaning match; send top ${SETTINGS.topK} otherwise`, 'decide()'],
               ['Citations', 'Numbers checked against sent sources, rendered as page chips', 'parseCitations()'],
-            ].map(([b, s, m]) => <div key={b} className="arch-step"><Layers size={18} style={{ color: 'var(--royal)', flex: 'none', marginTop: 2 }} /><div><b>{b}</b><span>{s}</span><span className="mono">{m}</span></div></div>)}
+            ].map(([b, s, m]) => <div key={b} className="arch-step"><Layers size={18} style={{ flex: 'none', marginTop: 2 }} /><div><b>{b}</b><span>{s}</span><span className="mono">{m}</span></div></div>)}
           </div>
           <div className="arch-col server">
             <h3>SERVER · VERCEL FUNCTIONS</h3>
@@ -224,11 +229,12 @@ export default function Technical() {
               ['/api/embed', 'Gemini embeddings, 768 dimensions, retrieval task types, rate-limit aware batching'],
               ['/api/answer', 'Grounded prompt, temperature 0.2, streamed NDJSON, models raced so a busy one never delays the answer'],
               ['/api/ocr', 'Reads one page image with a Gemini vision model, keeping the page\'s language and script'],
-              ['/api/contact', 'Validation, honeypot, rate limit, Gmail delivery'],
+              ['/api/contact', 'Validation, honeypot, rate limit, private inbox and email delivery'],
+              ['/api/inbox', 'Password-protected message list, checked on the server'],
               ['/api/health', 'Configuration status without secrets'],
               ['Build step', 'Neural Ink pre-embedded at deploy time, stored as 8-bit vectors'],
-            ].map(([b, s]) => <div key={b} className="arch-step"><Code size={18} style={{ color: 'var(--royal)', flex: 'none', marginTop: 2 }} /><div><b className="mono" style={{ fontSize: 13.5 }}>{b}</b><span>{s}</span></div></div>)}
-            <div className="arch-step" style={{ borderColor: 'rgba(140,195,235,.35)' }}><Shield size={18} style={{ color: 'var(--green)', flex: 'none', marginTop: 2 }} /><div><b>Secrets stay here</b><span>GEMINI_API_KEY and Gmail credentials live only in environment variables.</span></div></div>
+            ].map(([b, s]) => <div key={b} className="arch-step"><Code size={18} style={{ flex: 'none', marginTop: 2 }} /><div><b className="mono" style={{ fontSize: 13.5 }}>{b}</b><span>{s}</span></div></div>)}
+            <div className="arch-step" style={{ borderColor: 'rgba(143,214,180,.35)' }}><Shield size={18} style={{ color: 'var(--green)', flex: 'none', marginTop: 2 }} /><div><b>Secrets stay here</b><span>The Gemini key, email credentials, storage token and inbox password live only in environment variables.</span></div></div>
           </div>
         </div>
       </div>
@@ -285,7 +291,7 @@ export default function Technical() {
             ['Keys never reach the client', 'The browser talks only to /api routes; the Gemini key lives in environment variables.'],
             ['Abuse limits', 'Per-IP rate limits, body-size caps, maximum sources, characters and history per request.'],
             ['Graceful degradation', 'Model fallback chain, then keyword search with direct quotes, clearly labelled in the interface.'],
-          ].map(([t, d]) => <div key={t} className="card" style={{ transform: 'none' }}><Shield size={20} style={{ color: 'var(--royal)' }} /><h3 style={{ fontSize: 16 }}>{t}</h3><p>{d}</p></div>)}
+          ].map(([t, d]) => <div key={t} className="card"><Shield size={20} style={{ color: 'var(--coral)' }} /><h3 style={{ fontSize: 22 }}>{t}</h3><p>{d}</p></div>)}
         </div>
       </div>
 
@@ -297,27 +303,31 @@ export default function Technical() {
 ├── api/                 `}<b>serverless functions</b>{`
 │   ├── answer.js        grounded, streamed answers
 │   ├── embed.js         embeddings
-│   ├── contact.js       email via Gmail
+│   ├── contact.js       inbox + email
+│   ├── inbox.js         password-protected messages
+│   ├── ocr.js           reads scanned or Urdu pages
 │   ├── health.js        configuration status
 │   └── _lib/            Gemini client, HTTP helpers
 ├── src/
 │   ├── lib/rag.js       `}<b>chunking, BM25, vectors, decisions</b>{`
 │   ├── lib/pdf.js       PDF.js page extraction
 │   ├── lib/library.js   in-browser library + ask()
-│   └── pages/           Home, Workspace, Book,
-│                        Technical, Contact
+│   ├── components/      RoomScene (Three.js), TableFilm
+│   └── pages/           Home, Workspace, Why RAG,
+│                        Neural Ink, About, Inbox
 ├── scripts/             book indexing, build-time embeddings
 ├── public/data/         Neural Ink chunks + vectors
 └── tests/               Vitest unit tests`}</pre>
           <div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}>
-              {['React 18', 'Vite', 'PDF.js', 'Node serverless', 'Gemini API', 'BM25', 'Reciprocal rank fusion', 'Vitest', 'Vercel', 'Nodemailer'].map((t) => <span key={t} className="chip">{t}</span>)}
+              {['React 18', 'Vite', 'Three.js / WebGL', 'PDF.js', 'Node serverless', 'Gemini API', 'BM25', 'Reciprocal rank fusion', 'Vercel Blob', 'Vitest', 'Vercel', 'Nodemailer'].map((t) => <span key={t} className="chip">{t}</span>)}
             </div>
             <Status />
             <p style={{ marginTop: 16 }}><Link to="/workspace" className="btn btn-ghost"><Refresh size={16} />Try it in the workspace</Link></p>
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </section>
   );
 }
