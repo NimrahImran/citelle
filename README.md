@@ -12,7 +12,7 @@ Built by **Nimra Imran**, AI Engineer.
 
 **Live demo:** [citelle-ai.vercel.app](https://citelle-ai.vercel.app)
 
-![Citelle home page](docs/hero.png)
+![Citelle home page](docs/hero-dusk.png)
 
 | Workspace | Why RAG: the same question, two ways |
 |---|---|
@@ -20,7 +20,7 @@ Built by **Nimra Imran**, AI Engineer.
 
 | Neural Ink | Under the hood |
 |---|---|
-| ![The Neural Ink book and reader](docs/reader.png) | ![Technical view: browser and server architecture](docs/technical.png) |
+| ![The Neural Ink book and reader](docs/reader.png) | ![Technical view: browser and server architecture](docs/technical-view.png) |
 
 ---
 
