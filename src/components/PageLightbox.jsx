@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import PdfPage from './PdfPage.jsx';
 import { Close, Files } from './Icons.jsx';
 
@@ -34,10 +35,11 @@ export default function PageLightbox({ source, doc, origin, onClose }) {
   }, [origin]);
 
   if (!source) return null;
-  return (
+  // Rendered straight into <body>, above the navigation bar, so the close button is always visible.
+  return createPortal(
     <div className="lightbox" role="dialog" aria-modal="true" aria-label={`${source.file}, page ${source.page}`} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="lightbox-inner" ref={box}>
-        <button ref={closeBtn} className="icon-btn lightbox-close" onClick={onClose} aria-label="Close page"><Close /></button>
+        <button ref={closeBtn} className="lightbox-close" onClick={onClose} aria-label="Close page"><Close size={18} /><span>Close</span></button>
         <div className="lightbox-page">
           {doc ? <PdfPage docKey={source.docId} src={doc.url || doc.data} pageIndex={source.pageIndex} width={width} label={`${source.file}, page ${source.page}`} />
             : <p className="muted" style={{ padding: 20, color: '#555' }}>This file was removed from the library.</p>}
@@ -51,6 +53,7 @@ export default function PageLightbox({ source, doc, origin, onClose }) {
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>This is the passage the answer was written from. The full page is shown exactly as it appears in the PDF.</p>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

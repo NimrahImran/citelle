@@ -154,11 +154,13 @@ async function pageToJpeg(pdf, pageIndex) {
 }
 
 async function readPageText(image) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const r = await fetch('/api/ocr', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image }) });
-    if (r.ok) return (await r.json()).text || '';
-    if (r.status !== 429 && r.status !== 502) return null;
-    await pause(attempt ? 15000 : 5000);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const r = await fetch('/api/ocr', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image }) });
+      if (r.ok) return (await r.json()).text || '';
+      if (![429, 500, 502, 503, 504].includes(r.status)) return null;
+    } catch { /* network hiccup: try again */ }
+    await pause([4000, 10000, 20000][attempt] || 20000);
   }
   return null;
 }
@@ -223,7 +225,11 @@ async function addPdf(file) {
         const urdu = checks.some((c) => c.q.reason === 'reversed' || c.q.reason === 'no-spaces');
         update({ numPages, status: 'ocr', progress: 0, ocrPages: Math.min(targets.length, MAX_OCR_PAGES), ocrKind: urdu ? 'Urdu' : 'scanned' });
         const failed = await readPagesFromImages(doc.data, targets.slice(0, MAX_OCR_PAGES), (prog) => update({ progress: prog }));
-        if (failed) note = `${failed} page${failed > 1 ? 's' : ''} could not be read clearly.`;
+        // Scrambled Urdu text that could not be re-read is left out: a wrong passage is worse than none.
+        const scrambled = new Set(checks.filter((c) => c.q.reason === 'reversed' || c.q.reason === 'no-spaces').map((c) => c.p));
+        let dropped = 0;
+        for (const p of targets) if (!p.readFromImage && scrambled.has(p)) { p.text = ''; dropped++; }
+        if (failed || dropped) note = `${Math.max(failed, dropped)} page${Math.max(failed, dropped) > 1 ? 's' : ''} could not be read clearly and ${Math.max(failed, dropped) > 1 ? 'were' : 'was'} left out. Remove the file and add it again to retry.`;
         else if (targets.length > MAX_OCR_PAGES) note = `Only the first ${MAX_OCR_PAGES} pages were read from images.`;
       }
     }

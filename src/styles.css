@@ -53,7 +53,7 @@ h1, h2, h3 { margin: 0; font-weight: 400; line-height: 1.05; }
 p { margin: 0 0 1em; }
 
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.sr-only:focus { position: fixed !important; top: 12px; left: 12px; width: auto; height: auto; clip: auto; z-index: 100; background: var(--coral); color: #fff; padding: 8px 14px; border-radius: 10px; }
+a.sr-only:focus { position: fixed !important; top: 12px; left: 12px; width: auto; height: auto; clip: auto; z-index: 100; background: var(--coral); color: #fff; padding: 8px 14px; border-radius: 10px; }
 .container { width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 28px; }
 .serif { font-family: var(--serif); font-weight: 400; }
 .mono { font-family: var(--mono); }
@@ -390,16 +390,17 @@ main { min-height: 70vh; }
 .sources-empty svg { color: var(--coral); margin-bottom: 10px; }
 
 /* page lightbox: the cited page opens out of its chip */
-.lightbox { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; background: rgba(4, 5, 17, 0.72); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); animation: fade .35s var(--ease) both; }
+.lightbox { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 24px; background: rgba(4, 5, 17, 0.72); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); animation: fade .35s var(--ease) both; }
 @keyframes fade { from { opacity: 0; } }
 .lightbox-inner { position: relative; width: min(1040px, 100%); max-height: calc(100svh - 48px); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 22px; padding: 22px; border-radius: 28px; background: linear-gradient(160deg, rgba(48, 28, 47, 0.9), rgba(11, 10, 29, 0.92)); border: 1px solid var(--line-2); box-shadow: var(--shadow); animation: page-open .7s var(--ease) both; transform-origin: var(--ox, 50%) var(--oy, 50%); overflow: hidden; }
 @keyframes page-open { from { opacity: 0; transform: scale(.4); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
 .lightbox-page { min-height: 0; overflow: auto; border-radius: 14px; background: #fff; box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.8); }
 .lightbox-page canvas { width: 100%; height: auto; }
-.lightbox-side { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+.lightbox-side { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding-top: 40px; }
 .lightbox-side h3 { font-family: var(--serif); font-size: 34px; }
 .lightbox-side blockquote { margin: 0; padding: 14px 16px; border-left: 3px solid var(--coral); border-radius: 0 14px 14px 0; background: rgba(210, 104, 97, 0.08); color: var(--muted); font-size: 15px; }
-.lightbox-close { position: absolute; top: 14px; right: 14px; z-index: 2; }
+.lightbox-close { position: absolute; top: 12px; right: 12px; z-index: 3; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 16px 0 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.2); background: linear-gradient(135deg, var(--coral), var(--brick)); color: #fff; font: 700 14px/1 var(--sans); cursor: pointer; box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.7); }
+.lightbox-close:hover { filter: brightness(1.08); }
 
 /* ---------------------------------------------------------------- reader */
 .reader-page { flex: 1; min-height: 0; overflow: auto; display: grid; justify-items: center; align-content: start; padding: 18px; }
@@ -421,13 +422,12 @@ main { min-height: 70vh; }
 /* ---------------------------------------------------------------- why RAG: the film */
 .film { position: relative; }
 .film-stage { position: relative; aspect-ratio: 3 / 2; border-radius: 30px; overflow: hidden; background: #120b10; border: 1px solid var(--line-2); box-shadow: 0 60px 120px -50px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.02) inset; isolation: isolate; container-type: inline-size; }
-.film-stage.compact { aspect-ratio: 16 / 11; }
+.film-stage.compact { aspect-ratio: 3 / 2; }
 .film-cam { position: absolute; top: 0; left: 50%; width: calc(var(--k) * 1536px); height: calc(var(--k) * 1024px); will-change: transform; }
 .film-cam > img { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; }
 /* everything on the table is laid out in the photo's own pixels, then scaled to the stage */
 .film-space { position: absolute; left: 0; top: 0; width: 1536px; height: 1024px; transform: scale(var(--k)); transform-origin: 0 0; }
-.film-space .hands { position: absolute; left: 445px; top: 519px; width: 672px; height: 191px; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(20, 8, 10, 0.35)); }
-.glass { position: absolute; left: 0; top: 0; width: 1000px; height: 500px; transform-origin: 0 0; border-radius: 18px; overflow: hidden; font-family: var(--sans); color: #FBF1F0; --fs: 27px; }
+.glass { position: absolute; left: 0; top: 0; width: 1000px; height: 500px; transform-origin: 0 0; border-radius: 18px; overflow: hidden; font-family: var(--sans); color: #FBF1F0; --fs: 27px; background: rgba(20, 12, 24, 0.12); }
 .glass.compact { --fs: 36px; }
 .glass-sheen { position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255, 255, 255, 0.10), transparent 30%, transparent 70%, rgba(255, 220, 210, 0.08)); pointer-events: none; }
 

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Logo, Play, Pause, Refresh, ShieldX, Files, Search } from './Icons.jsx';
 
 // A short film on the glass slab lying on a café table, like a tablet built into the glass.
-// The top of the glass is the screen, the bottom is a glass keyboard under the hands. The same
-// question goes to web search and to Citelle. The hands are a cut-out layer above the keyboard, so
-// the keys sit under the fingers, and each key lights up as its letter is typed.
+// The top of the glass is the screen, the bottom is a glass keyboard whose keys light up one by one
+// as each letter is typed. The camera frames only the table top, so no hands are in view.
+// The same question goes to web search and to Citelle.
 // Every frame is computed from the time t (seconds), so it plays the same in the browser and when
 // exported frame by frame to MP4 (window.__film.seek in export mode).
 
@@ -98,7 +98,7 @@ function Keyboard({ t, mode }) {
           <span
             key={k.id}
             className={`key${k.wide ? ' wide' : ''}${enter ? ` enter ${mode}` : ''}`}
-            style={{ left: k.x, top: k.y, width: k.w, '--on': on.toFixed(3) }}
+            style={{ left: k.x + 30, top: k.y, width: k.w, '--on': on.toFixed(3) }}
           >
             {enter ? (mode === 'web' ? 'search' : 'ask') : k.label}
           </span>
@@ -199,20 +199,20 @@ function Screen({ t, compact }) {
 function Frame({ t, compact = false }) {
   const web = t < 8.85;
   // A slow drift, and a gentle move in while the page is open. Small screens stay close to the glass.
-  const drift = 1 + 0.012 * Math.sin((t / FILM_LENGTH) * Math.PI * 2);
+  // The view keeps the glass in frame and stops just below its bottom edge, above where the hands rest.
+  const drift = 1 + 0.01 * Math.sin((t / FILM_LENGTH) * Math.PI * 2);
   const zoom = prog(t, 17, 0.8) - prog(t, 20.9, 0.7);
-  const scale = drift * (compact ? 1.68 : 1.02 + 0.13 * zoom);
-  const oy = compact ? 46.5 : 47.2 - 9 * zoom;
+  const scale = drift * (1.62 + 0.05 * zoom);
+  const oy = 27.5 - 2 * zoom;
   return (
-    <div className="film-cam" style={{ transform: `translateX(-50%) scale(${scale})`, transformOrigin: `51.2% ${oy}%` }}>
-      <img src="/media/table-typing.webp" alt="" draggable="false" />
+    <div className="film-cam" style={{ transform: `translateX(-50%) scale(${scale})`, transformOrigin: `52.4% ${oy}%` }}>
+      <img src="/media/table-empty.webp" alt="" draggable="false" />
       <div className="film-space">
         <div className={`glass${compact ? ' compact' : ''}`} style={{ transform: GLASS_MATRIX }}>
           <div className="glass-sheen" style={{ opacity: 0.35 + 0.25 * Math.sin(t * 0.6) }} />
           <Screen t={t} compact={compact} />
           <Keyboard t={t} mode={web ? 'web' : 'ours'} />
         </div>
-        <img className="hands" src="/media/table-hands.webp" alt="" draggable="false" />
       </div>
     </div>
   );

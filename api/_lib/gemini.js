@@ -403,8 +403,12 @@ export async function readPageImage(base64, mime = 'image/jpeg') {
   const { generation } = await listModels();
   // Full flash models read Urdu script more accurately than the lite ones, so they go first.
   const order = [...generation.filter((m) => !m.endsWith('-lite')), ...generation.filter((m) => m.endsWith('-lite'))];
+  // The whole request must finish inside the 60 s function limit, so later models get what time is left.
+  const start = Date.now();
   return withFallback(order, async (model) => {
-    const limit = timed(40000);
+    const left = 52000 - (Date.now() - start);
+    if (left < 6000) throw new GeminiError('no time left for another model', 504, false);
+    const limit = timed(Math.min(28000, left));
     try {
       const res = await guarded(openStream(model, {
         contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data: base64 } }, { text: OCR_PROMPT }] }],

@@ -147,12 +147,13 @@ function makeWordTexture(THREE, word) {
   const base = fs * 1.06;
   const top = base - fs * 0.86;
   const g = ctx.createLinearGradient(0, top, 0, base);
-  g.addColorStop(0, '#FFF8F6');
-  g.addColorStop(0.35, '#F7DCDA');
-  g.addColorStop(0.7, '#E2B4B8');
-  g.addColorStop(1, '#B98593');
+  // dusk colours from the palette: mist pink at the top, coral, then wine
+  g.addColorStop(0, '#FBE3E0');
+  g.addColorStop(0.32, '#F0B9B4');
+  g.addColorStop(0.68, '#D9837C');
+  g.addColorStop(1, '#9C4D5E');
   // a faint dark edge keeps the letters crisp against a bright sky
-  ctx.shadowColor = 'rgba(48, 28, 47, 0.35)';
+  ctx.shadowColor = 'rgba(48, 28, 47, 0.45)';
   ctx.shadowBlur = 18;
   ctx.shadowOffsetY = 6;
   ctx.fillStyle = g;
@@ -162,7 +163,7 @@ function makeWordTexture(THREE, word) {
   ctx.shadowColor = 'transparent';
   ctx.globalCompositeOperation = 'source-atop';
   const shine = ctx.createLinearGradient(0, top, 0, top + fs * 0.08);
-  shine.addColorStop(0, 'rgba(255,255,255,0.9)');
+  shine.addColorStop(0, 'rgba(255,240,236,0.7)');
   shine.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = shine;
   ctx.fillRect(0, top - 4, c.width, fs * 0.08 + 4);
@@ -288,9 +289,9 @@ async function start(THREE, host, { reduced, onReady }) {
     // room on the water
     const H0 = vh(D), W0 = H0 * camera.aspect;
     L.H0 = H0;
-    const rw = portrait ? Math.min(W0 * 0.86, H0 * 0.44) : Math.min(W0 * 0.43, H0 * 0.86);
+    const rw = portrait ? Math.min(W0 * 0.86, H0 * 0.44) : Math.min(W0 * 0.4, H0 * 0.76);
     const rh = rw / ROOM_ASPECT;
-    const bottomFromTop = portrait ? 0.56 : 0.75;
+    const bottomFromTop = portrait ? 0.56 : 0.78;
     const by = (0.5 - bottomFromTop) * H0;
     L.roomH = rh;
     // On wide screens the room sits a little right of centre, so the text card on the left never covers it.
@@ -302,12 +303,20 @@ async function start(THREE, host, { reduced, onReady }) {
     refl.scale.set(rw, rh, 1);
     glow.scale.set(rw * 1.9, rh * 0.75, 1);
 
-    // the word, partly behind the room
+    // the word, behind the room: as large as fits, but the room may cover at most the lower 18% of
+    // the letters, and the top stays clear of the navigation bar, so CITELLE always reads clearly
     const Ht = vh(D + 10), Wt = Ht * camera.aspect;
-    const ww = (portrait ? 0.9 : 0.86) * Wt;
-    wordMesh.scale.set(ww, ww / word.aspect, 1);
-    const wordCenterFromTop = portrait ? 0.19 : 0.33;
+    const roomTop = 0.5 - (by + rh) / H0;            // fraction of the screen height, from the top
+    const minTop = (portrait ? 96 : 84) / h;
+    const wordAspect = word.aspect;
+    let wh = Math.min((0.86 * Wt) / wordAspect / Ht, (roomTop - minTop) / 0.82);
+    if (portrait) wh = Math.min((0.9 * Wt) / wordAspect / Ht, Math.max(0.08, roomTop - minTop - 0.02));
+    wh = Math.max(0.08, wh);
+    const ww = wh * Ht * wordAspect;
+    wordMesh.scale.set(ww, ww / wordAspect, 1);
+    const wordCenterFromTop = portrait ? minTop + wh / 2 : Math.max(minTop + wh / 2, roomTop + 0.18 * wh - wh / 2);
     wordMesh.position.y = (0.5 - wordCenterFromTop) * Ht;
+    wordMesh.position.x = L.roomX * (Ht / H0); // centred over the room
   }
 
   // ---------------------------------------------------------------- interaction
