@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Logo, Play, Pause, Refresh, ShieldX, Files } from './Icons.jsx';
+import { Logo, Play, Pause, Refresh, ShieldX, Files, Search } from './Icons.jsx';
 
-// A short film on a glass screen lying on a café table: the same question asked to web search
-// and to Citelle. Every frame is computed from the time t (seconds), so it plays the same in the
-// browser and when exported frame by frame to MP4 (window.__film.seek in export mode).
+// A short film on the glass slab lying on a café table, like a tablet built into the glass.
+// The top of the glass is the screen, the bottom is a glass keyboard under the hands. The same
+// question goes to web search and to Citelle. The hands are a cut-out layer above the keyboard, so
+// the keys sit under the fingers, and each key lights up as its letter is typed.
+// Every frame is computed from the time t (seconds), so it plays the same in the browser and when
+// exported frame by frame to MP4 (window.__film.seek in export mode).
 
 export const FILM_LENGTH = 30;
 const Q1 = "What is our company's leave policy?";
@@ -20,112 +23,244 @@ export const CHAPTERS = [
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const ease = (x) => { const v = clamp(x); return 1 - Math.pow(1 - v, 3); };
 const prog = (t, s, d) => ease((t - s) / d);
-const win = (t, s, e, f = 0.18) => clamp((t - s) / f) * clamp((e - t) / f);
-const typed = (text, t, s, e) => text.slice(0, Math.round(text.length * clamp((t - s) / (e - s))));
-const enter = (p, dy = 1.2) => ({ opacity: p, transform: `translateY(${(1 - p) * dy}cqw)` });
+const typedCount = (text, t, s, e) => Math.round(text.length * clamp((t - s) / (e - s)));
+const rise = (p, dy = 18) => ({ opacity: p, transform: `translateY(${(1 - p) * dy}px)` });
 
-const TYPING = [[0.8, 3.4], [9.2, 11.6], [21.8, 23.8]];
-const TAP = [[3.4, 3.95], [11.6, 12.15], [23.8, 24.35]];
-const poseAlpha = (t, segs) => Math.max(0, ...segs.map(([s, e]) => win(t, s, e)));
+// ---------------------------------------------------------------- geometry (image pixels, 1536 x 1024)
+// Corners of the glass slab in the photo: top-left, top-right, bottom-right, bottom-left.
+const SLAB = [394.7, 262.1, 1178.2, 262.1, 1222.6, 703.5, 350.2, 703.5];
+const GW = 1000; // the glass is laid out as a 1000 x 500 surface, then mapped onto the slab
+const GH = 500;
 
-function Frame({ t, compact = false }) {
-  const web = t < 8.9;
-  const modeSwap = win(t, 8.6, 9.3, 0.3);
-  const glassFade = 1 - modeSwap * 0.85;
-  const kb = 1.015 + 0.015 * Math.sin((t / FILM_LENGTH) * Math.PI * 2);
-  const zoom = prog(t, 17, 0.8) - prog(t, 20.9, 0.7);
-  // on small screens the camera stays closer to the glass so its text is readable
-  const scale = kb * (compact ? 1.62 + 0.25 * zoom : 1 + 0.42 * zoom);
-  const endIn = prog(t, 27, 0.9);
-  const pressed = TAP.some(([s, e]) => t > s + 0.12 && t < e - 0.15);
+// CSS matrix3d that maps the GW x GH surface onto the four corners (a projective transform).
+function quadMatrix(w, h, [x0, y0, x1, y1, x2, y2, x3, y3]) {
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1;
+  const g = (dx3 * dy2 - dx2 * dy3) / den;
+  const k = (dx1 * dy3 - dx3 * dy1) / den;
+  const a = x1 - x0 + g * x1, b = x3 - x0 + k * x3, c = x0;
+  const d = y1 - y0 + g * y1, e = y3 - y0 + k * y3, f = y0;
+  const m = [a / w, d / w, 0, g / w, b / h, e / h, 0, k / h, 0, 0, 1, 0, c, f, 0, 1];
+  return `matrix3d(${m.map((v) => +v.toFixed(8)).join(',')})`;
+}
+const GLASS_MATRIX = quadMatrix(GW, GH, SLAB);
 
-  // what the input shows
-  let input = '';
-  let placeholder = web ? 'Search the web' : `Ask ${FILE}`;
-  if (t >= 0.8 && t < 4) input = typed(Q1, t, 0.8, 3.3);
-  else if (t >= 9.2 && t < 12.2) input = typed(Q1, t, 9.2, 11.5);
-  else if (t >= 21.8 && t < 24.4) input = typed(Q2, t, 21.8, 23.7);
+// The glass keyboard, in glass units. The Enter key sits under the right hand's ring and little fingers.
+const KW = 58, KG = 8, P = KW + KG;
+const ROWS = [
+  { y: 286, x: 110, keys: 'QWERTYUIOP' },
+  { y: 338, x: 143, keys: 'ASDFGHJKL' },
+  { y: 390, x: 209, keys: 'ZXCVBNM' },
+];
+const KEYS = [];
+ROWS.forEach((r) => [...r.keys].forEach((ch, i) => KEYS.push({ id: ch, label: ch, x: r.x + i * P, y: r.y, w: KW })));
+KEYS.push({ id: 'ENTER', label: 'enter', x: 737, y: 338, w: 93, wide: true });
+KEYS.push({ id: 'BACK', label: '⌫', x: 671, y: 390, w: 91, wide: true });
+KEYS.push({ id: '123', label: '123', x: 110, y: 442, w: 90, wide: true });
+KEYS.push({ id: ' ', label: 'space', x: 209, y: 442, w: 421, wide: true });
+KEYS.push({ id: '.', label: '.', x: 638, y: 442, w: 58 });
+KEYS.push({ id: 'ENTER2', label: '', x: 704, y: 442, w: 58, hidden: true });
 
-  const links = [
-    ['hr-insights.example', 'Annual leave: what most companies offer in 2026', 4.0],
-    ['careers-forum.example', '“My office gives 25 days, is that normal?”', 4.3],
-    ['labour-guide.example', 'Minimum paid leave by country', 4.6],
-  ];
+// Typing sessions: [text, start, end]. Each letter lights its key for a moment.
+const SESSIONS = [[Q1, 0.8, 3.3], [Q1, 9.2, 11.5], [Q2, 21.8, 23.7]];
+const ENTER_AT = [3.45, 11.65, 23.85];
+
+function litKeys(t) {
+  const lit = new Map();
+  for (const [text, s, e] of SESSIONS) {
+    if (t < s || t > e + 0.2) continue;
+    const per = (e - s) / text.length;
+    const i = Math.floor((t - s) / per);
+    for (let j = Math.max(0, i - 1); j <= Math.min(text.length - 1, i); j++) {
+      const age = t - (s + j * per);
+      if (age < 0 || age > 0.22) continue;
+      const ch = text[j].toUpperCase();
+      const id = ch === ' ' ? ' ' : /[A-Z.]/.test(ch) ? ch : null;
+      if (id) lit.set(id, Math.max(lit.get(id) || 0, 1 - age / 0.22));
+    }
+  }
+  for (const at of ENTER_AT) {
+    const age = t - at;
+    if (age >= 0 && age < 0.5) lit.set('ENTER', 1 - age / 0.5);
+  }
+  return lit;
+}
+
+function Keyboard({ t, mode }) {
+  const lit = litKeys(t);
+  return (
+    <div className="kb">
+      {KEYS.filter((k) => !k.hidden).map((k) => {
+        const on = lit.get(k.id) || 0;
+        const enter = k.id === 'ENTER';
+        return (
+          <span
+            key={k.id}
+            className={`key${k.wide ? ' wide' : ''}${enter ? ` enter ${mode}` : ''}`}
+            style={{ left: k.x, top: k.y, width: k.w, '--on': on.toFixed(3) }}
+          >
+            {enter ? (mode === 'web' ? 'search' : 'ask') : k.label}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function SearchBar({ t, web }) {
+  let text = '';
+  let typing = false;
+  if (t >= 0.8 && t < 8.6) { text = Q1.slice(0, typedCount(Q1, t, 0.8, 3.3)); typing = t < 3.45; }
+  else if (t >= 9.2 && t < 12) { text = Q1.slice(0, typedCount(Q1, t, 9.2, 11.5)); typing = t < 11.65; }
+  else if (t >= 21.8 && t < 24.2) { text = Q2.slice(0, typedCount(Q2, t, 21.8, 23.7)); typing = t < 23.85; }
+  const ph = web ? 'Search the web' : `Ask ${FILE}`;
+  const blink = Math.floor(t * 2.2) % 2 === 0;
+  return (
+    <div className={`gs-bar${web ? '' : ' ours'}`}>
+      <Search size={22} />
+      <span className={text ? 'q' : 'ph'}>{text || ph}{typing && blink && <i className="caret" />}</span>
+    </div>
+  );
+}
+
+function Screen({ t, compact }) {
+  const web = t < 8.85;
+  const swap = prog(t, 8.6, 0.5);
+  const pageOpen = t >= 17 && t < 21.4 ? prog(t, 17.05, 0.7) * (1 - prog(t, 20.9, 0.45)) : 0;
+  const reading = (s, e) => t >= s && t < e;
+  const dots = [0, 1, 2].map((k) => 0.35 + 0.65 * Math.abs(Math.sin(t * 6 + k)));
 
   return (
-    <div className="film-cam" style={{ transform: `scale(${scale})`, transformOrigin: '51.2% 47.2%' }}>
-      <img src="/media/table-empty.webp" alt="" draggable="false" />
-      <img src="/media/table-typing.webp" alt="" draggable="false" style={{ opacity: poseAlpha(t, TYPING) }} />
-      <img src="/media/table-tap.webp" alt="" draggable="false" style={{ opacity: poseAlpha(t, TAP) }} />
+    <div className="screen" style={{ opacity: prog(t, 0, 0.7) }}>
+      <div className="screen-top" style={{ opacity: web ? 1 - swap * 2 : clamp(swap * 2 - 1) }}>
+        {web
+          ? <span className="brand-web">Search</span>
+          : <span className="brand-ours"><Logo size={26} tile={false} />Citelle</span>}
+        <span className="file">{web ? 'Public web' : <><Files size={18} />{FILE}</>}</span>
+      </div>
+      <SearchBar t={t} web={web} />
 
-      <div className="film-glass" style={{ opacity: 0.25 + 0.75 * glassFade * prog(t, 0, 0.6) }}>
-        <div className="bar">
-          <span className={`mode${web ? '' : ' ours'}`}>{web ? 'Web search' : 'Citelle'}</span>
-          <span className="lib">{web ? 'Public web' : <><Files size={12} />{FILE}</>}</span>
-        </div>
-
-        <div className="film-feed">
-          {web && links.map(([d, title, s]) => t >= s && (
-            <div key={d} className="film-link" style={enter(prog(t, s, 0.4))}><b>{d}</b>{title}</div>
-          ))}
-          {web && t >= 5.4 && (
-            <div className="film-ai" style={enter(prog(t, 5.4, 0.6))}>
-              <small>AI OVERVIEW · FROM THE WEB</small>
-              Most companies offer 20 to 30 days of paid annual leave, depending on country and seniority.
-              {t >= 6.6 && <br />}{t >= 6.6 && <span className="film-warn" style={{ opacity: prog(t, 6.6, 0.3), transform: `scale(${1.8 - 0.8 * prog(t, 6.6, 0.4)}) rotate(${-6 + 6 * prog(t, 6.6, 0.4)}deg)` }}>Not your company's policy</span>}
+      <div className="screen-body" style={{ opacity: 1 - pageOpen * 0.85, filter: pageOpen ? `blur(${pageOpen * 3}px)` : undefined }}>
+        {/* web: suggestions while typing, then the results */}
+        {web && t >= 1.6 && t < 3.6 && (
+          <div className="suggest-list" style={rise(prog(t, 1.6, 0.3), 8)}>
+            {['leave policy template', 'how many leave days is normal', 'annual leave by country'].slice(0, 2).map((s) => (
+              <span key={s}><Search size={16} />{s}</span>
+            ))}
+          </div>
+        )}
+        {web && t >= 3.9 && (
+          <>
+            <div className="ai-card" style={rise(prog(t, 3.9, 0.6))}>
+              {!compact && <small>AI overview · from the web</small>}
+              {compact ? 'Most companies give 20 to 30 days of leave.' : 'Most companies offer 20 to 30 days of paid annual leave.'}
+              {t >= 6.3 && (
+                <span className="stamp" style={{ opacity: prog(t, 6.3, 0.25), transform: `rotate(-4deg) scale(${1.6 - 0.6 * prog(t, 6.3, 0.35)})` }}>
+                  Not your company's policy
+                </span>
+              )}
             </div>
-          )}
+          </>
+        )}
 
-          {!web && t < 21.6 && t >= 12.15 && <div className="film-link" style={{ ...enter(prog(t, 12.15, 0.35)), marginLeft: 'auto', background: 'rgba(210,104,97,0.14)' }}>{Q1}</div>}
-          {!web && t >= 12.3 && t < 13.2 && <span className="film-reading"><i style={{ opacity: 0.4 + 0.6 * Math.abs(Math.sin(t * 6)) }} /><i style={{ opacity: 0.4 + 0.6 * Math.abs(Math.sin(t * 6 + 1)) }} /><i style={{ opacity: 0.4 + 0.6 * Math.abs(Math.sin(t * 6 + 2)) }} />Reading {FILE}…</span>}
-          {!web && t >= 13.2 && t < 21.6 && (
-            <div className="film-answer" style={{ opacity: prog(t, 13.2, 0.7), transform: `translateY(${(1 - prog(t, 13.2, 0.9)) * 3}cqw) scale(${0.9 + 0.1 * prog(t, 13.2, 0.9)})`, filter: `blur(${(1 - prog(t, 13.2, 0.7)) * 0.6}cqw)` }}>
-              Full-time staff get 18 days of paid annual leave a year, plus public holidays.
-              <span className="chip-p" style={t > 15 ? { transform: `scale(${1 + 0.08 * Math.max(0, Math.sin(t * 6))})`, boxShadow: `0 0 0 ${0.7 * Math.max(0, Math.sin(t * 6))}cqw rgba(210,104,97,0.3)` } : undefined}>p. 12</span>
-              <small><Files size={11} />{FILE} · page 12 · 4. Leave</small>
-            </div>
-          )}
+        {/* Citelle: the question, reading the file, then the cited answer */}
+        {!web && t < (compact ? 13.2 : 21.6) && t >= 11.9 && <div className="bubble" style={rise(prog(t, 11.9, 0.35), 10)}>{Q1}</div>}
+        {!web && reading(12.2, 13.2) && <span className="reading"><i style={{ opacity: dots[0] }} /><i style={{ opacity: dots[1] }} /><i style={{ opacity: dots[2] }} />Reading {FILE}</span>}
+        {!web && t >= 13.2 && t < 21.6 && (
+          <div className="answer" style={{ opacity: prog(t, 13.2, 0.6), transform: `translateY(${(1 - prog(t, 13.2, 0.8)) * 26}px) scale(${0.94 + 0.06 * prog(t, 13.2, 0.8)})` }}>
+            {compact ? 'Staff get 18 days of paid leave a year.' : 'Full-time staff get 18 days of paid annual leave a year.'}
+            <span className={`chip${t > 16.6 && t < 17.3 ? ' tap' : ''}`} style={t > 14.6 && t < 16.6 ? { boxShadow: `0 0 0 ${7 * Math.max(0, Math.sin(t * 5))}px rgba(210,104,97,0.32)` } : undefined}>p. 12</span>
+          </div>
+        )}
 
-          {t >= 24.35 && t < 27.4 && <div className="film-link" style={{ ...enter(prog(t, 24.35, 0.35)), marginLeft: 'auto', background: 'rgba(210,104,97,0.14)' }}>{Q2}</div>}
-          {t >= 24.5 && t < 25 && <span className="film-reading"><i /><i /><i />Reading {FILE}…</span>}
-          {t >= 25 && (
-            <div className="film-answer refuse" style={{ opacity: prog(t, 25, 0.6), transform: `translateY(${(1 - prog(t, 25, 0.8)) * 3}cqw)` }}>
-              <span style={{ display: 'flex', gap: '0.7cqw', alignItems: 'center' }}><ShieldX size={18} />I couldn't find this in your documents.</span>
-              <small>Citelle answers only from {FILE}, so it won't guess.</small>
-            </div>
-          )}
-        </div>
-
-        <div className="film-input">{input ? <span>{input}{Math.floor(t * 2) % 2 === 0 && <span className="caret" />}</span> : <span className="ph">{placeholder}</span>}</div>
-        <div className={`film-btn${web ? '' : ' ours'}${pressed ? ' press' : ''}`}>{web ? 'Search' : 'Ask'}</div>
-
-        {t >= 17.2 && t < 21.4 && (
-          <div className="film-page" style={{ opacity: prog(t, 17.2, 0.4) * (1 - prog(t, 21, 0.4)), transform: `scale(${0.2 + 0.8 * prog(t, 17.2, 0.8)})` }}>
-            <h4>4. Leave</h4>
-            <i style={{ width: '92%' }} /><i style={{ width: '84%' }} /><i style={{ width: '70%' }} />
-            <div className="hl" style={{ backgroundSize: `${prog(t, 18, 0.8) * 100}% 100%` }}>Full-time employees receive 18 days of paid annual leave each calendar year.</div>
-            <i style={{ width: '88%' }} /><i style={{ width: '76%' }} /><i style={{ width: '58%' }} />
-            <span className="pno">{FILE} · page 12</span>
+        {t >= 24.2 && t < (compact ? 25 : 27.2) && <div className="bubble" style={rise(prog(t, 24.2, 0.35), 10)}>{Q2}</div>}
+        {reading(24.45, 25) && <span className="reading"><i style={{ opacity: dots[0] }} /><i style={{ opacity: dots[1] }} /><i style={{ opacity: dots[2] }} />Reading {FILE}</span>}
+        {t >= 25 && (
+          <div className="answer refuse" style={rise(prog(t, 25, 0.6), 20)}>
+            <span className="refuse-head"><ShieldX size={24} />{compact ? 'Not in your documents.' : "I couldn't find this in your documents."}</span>
+            {!compact && <small>Citelle answers only from {FILE}, so it won't guess.</small>}
           </div>
         )}
       </div>
 
-      <div className="film-vignette" />
-      <div className="film-end" style={{ opacity: endIn, pointerEvents: 'none' }}>
-        <span className="brand" style={{ transform: `translateY(${(1 - endIn) * 2}cqw)` }}><Logo size={64} /><span className="brand-name">Citelle</span></span>
-        <p style={{ opacity: prog(t, 27.6, 0.8) }}>Answers only from your files. Every claim shows its page.</p>
+      {pageOpen > 0 && (
+        <div className="gpage" style={{ opacity: clamp(pageOpen * 1.6), transform: `translate(-50%, 0) scale(${0.35 + 0.65 * pageOpen})` }}>
+          <div className="gpage-head"><b>4. Leave</b><span>{FILE} · page 12</span></div>
+          <p className="hl" style={{ backgroundSize: `${prog(t, 18.1, 0.9) * 100}% 100%` }}>4.1 Full-time employees receive 18 days of paid annual leave each calendar year.</p>
+          {!compact && <p>4.2 Leave requests go to your manager at least two weeks ahead.</p>}
+          {!compact && <p>4.3 Up to five unused days can be carried into the next year.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Frame({ t, compact = false }) {
+  const web = t < 8.85;
+  // A slow drift, and a gentle move in while the page is open. Small screens stay close to the glass.
+  const drift = 1 + 0.012 * Math.sin((t / FILM_LENGTH) * Math.PI * 2);
+  const zoom = prog(t, 17, 0.8) - prog(t, 20.9, 0.7);
+  const scale = drift * (compact ? 1.68 : 1.02 + 0.13 * zoom);
+  const oy = compact ? 46.5 : 47.2 - 9 * zoom;
+  return (
+    <div className="film-cam" style={{ transform: `translateX(-50%) scale(${scale})`, transformOrigin: `51.2% ${oy}%` }}>
+      <img src="/media/table-typing.webp" alt="" draggable="false" />
+      <div className="film-space">
+        <div className={`glass${compact ? ' compact' : ''}`} style={{ transform: GLASS_MATRIX }}>
+          <div className="glass-sheen" style={{ opacity: 0.35 + 0.25 * Math.sin(t * 0.6) }} />
+          <Screen t={t} compact={compact} />
+          <Keyboard t={t} mode={web ? 'web' : 'ours'} />
+        </div>
+        <img className="hands" src="/media/table-hands.webp" alt="" draggable="false" />
       </div>
     </div>
   );
 }
 
+function EndCard({ t }) {
+  const endIn = prog(t, 27, 0.9);
+  if (endIn <= 0) return null;
+  return (
+    <div className="film-end" style={{ opacity: endIn }}>
+      <span className="brand" style={{ transform: `translateY(${(1 - endIn) * 14}px)` }}><Logo size={64} /><span className="brand-name">Citelle</span></span>
+      <p style={{ opacity: prog(t, 27.6, 0.8) }}>Answers only from your files. Every claim shows its page.</p>
+    </div>
+  );
+}
+
+// The film is laid out in the photo's own pixels (1536 x 1024) and scaled to the stage width.
+function useStageSize(ref) {
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    if (!ref.current) return undefined;
+    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, [ref]);
+  return size;
+}
+
+function Stage({ t, stageRef, compact, children }) {
+  const { w, h } = useStageSize(stageRef);
+  const camW = Math.max(w, h * 1.5);
+  return (
+    <div className={`film-stage${compact ? ' compact' : ''}`} ref={stageRef} style={{ '--k': camW ? camW / 1536 : 0 }}>
+      {camW > 0 && <Frame t={t} compact={compact} />}
+      <div className="film-vignette" />
+      <EndCard t={t} />
+      {children}
+    </div>
+  );
+}
+
 export default function TableFilm({ exportMode = false }) {
-  const [t, setT] = useState(exportMode ? 0 : 0);
+  const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(!exportMode);
   const [inView, setInView] = useState(false);
   const [compact, setCompact] = useState(false);
   const stage = useRef(null);
-  const clock = useRef({ base: 0, startAt: 0 });
+  const clock = useRef({ startAt: 0 });
 
   useEffect(() => {
     if (exportMode) {
@@ -159,14 +294,11 @@ export default function TableFilm({ exportMode = false }) {
   const jump = useCallback((s) => { setT(s); if (!playing) setPlaying(true); else { setPlaying(false); requestAnimationFrame(() => setPlaying(true)); } }, [playing]);
   const chapter = CHAPTERS.find((c) => t >= c.start && t < c.end) || CHAPTERS[0];
 
-  if (exportMode) {
-    return <div className="film-stage" style={{ borderRadius: 0, border: 0 }}><Frame t={t} /></div>;
-  }
+  if (exportMode) return <Stage t={t} stageRef={stage} compact={false} />;
   return (
     <div className="film">
-      <div className={`film-stage${compact ? ' compact' : ''}`} ref={stage} role="img" aria-label="A short film comparing web search and Citelle on the same question">
-        <Frame t={t} compact={compact} />
-        <span className="film-title">{chapter.label}</span>
+      <div role="img" aria-label="A short film comparing web search and Citelle on the same question">
+        <Stage t={t} stageRef={stage} compact={compact} />
       </div>
       <div className="film-bar">
         <button className="icon-btn" onClick={() => setPlaying(!playing)} aria-label={playing ? 'Pause the film' : 'Play the film'}>{playing ? <Pause /> : <Play />}</button>

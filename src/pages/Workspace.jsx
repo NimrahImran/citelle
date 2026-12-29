@@ -4,7 +4,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import PageLightbox from '../components/PageLightbox.jsx';
 import { useLibrary } from '../useLibrary.js';
 import { ask, addFiles, removeDoc, toggleDoc } from '../lib/library.js';
-import { SETTINGS, terms } from '../lib/rag.js';
+import { SETTINGS, terms, TEXTS } from '../lib/rag.js';
 import Answer from '../components/Answer.jsx';
 import { Upload, Trash, Send, ShieldX, Files, Quote, Refresh, Code, Logo, ArrowUpRight } from '../components/Icons.jsx';
 
@@ -131,7 +131,7 @@ function SourcesPanel({ turn, active, setActive, lib, show, openPage }) {
         {turn && turn.final?.refused && (
           <div className="refusal">
             <ShieldX size={20} style={{ color: 'var(--coral)', flex: 'none' }} />
-            <div><b>No source was strong enough</b><span>{turn.retrieval?.mode === 'semantic' ? `Best meaning match: ${Math.round((turn.retrieval.decision.best || 0) * 100)}%, below the ${Math.round(SETTINGS.minSemantic * 100)}% threshold or judged off-topic by the model.` : 'The important words of the question were not found in your documents.'}</span></div>
+            <div><b>No page matched this question</b><span>None of the pages in your active files talk about this, so there is nothing to show here.</span></div>
           </div>
         )}
         {list.map((c, i) => {
@@ -191,7 +191,7 @@ export default function Workspace() {
     setText('');
     setActive(null);
     setTab('chat');
-    const history = turns.filter((t) => t.final && !t.final.refused && t.final.text).slice(-2)
+    const history = turns.filter((t) => t.final && !t.final.refused && t.final.text && t.final.mode !== 'chat').slice(-2)
       .flatMap((t) => [{ role: 'user', text: t.q }, { role: 'assistant', text: t.final.text.replace(/\[\d+(?:,\s*\d+)*\]/g, '') }]);
     const turn = { id: Date.now(), q: question, status: 'search', text: '', retrieval: null, final: null };
     setTurns((ts) => [...ts, turn]);
@@ -200,7 +200,7 @@ export default function Workspace() {
       for await (const ev of ask(question, history)) {
         if (ev.type === 'status') patch({ status: ev.step });
         if (ev.type === 'retrieval') patch({ retrieval: ev });
-        if (ev.type === 'delta') patch({ text: ev.text, status: 'stream' });
+        if (ev.type === 'delta') patch({ text: ev.text, general: ev.general, status: 'stream' });
         if (ev.type === 'final') patch({ final: ev, status: 'done' });
       }
     } catch {
@@ -242,7 +242,7 @@ export default function Workspace() {
               <div className="empty">
                 <span className="kicker">Demo library loaded</span>
                 <h2>What would you like <em className="accent">to know?</em></h2>
-                <p className="muted" style={{ margin: 0, maxWidth: 560 }}>Ask Neural Ink anything, or add your own PDFs on the left. Every answer cites its file and page, and if your documents don't cover a question, Citelle says so instead of guessing.</p>
+                <p className="muted" style={{ margin: 0, maxWidth: 560 }}>Ask Neural Ink anything, or add your own PDFs in the library. Every answer cites its file and page, and if your documents don't cover a question, Citelle says so instead of guessing.</p>
                 <div className="suggest">
                   {SUGGESTED.map((s) => <button key={s.q} onClick={() => run(s.q)} disabled={!lib.ready}><span>{s.tag.toUpperCase()}</span>{s.q}</button>)}
                 </div>
@@ -260,14 +260,15 @@ export default function Workspace() {
                     {!t.final && t.text && <div className="answer-card streaming"><Answer text={t.text} onCite={cite} active={null} streaming sources={t.retrieval?.hits?.map((h) => h.chunk)} /></div>}
                     {t.final?.error && <div className="refusal"><ShieldX size={20} style={{ color: 'var(--coral)', flex: 'none' }} /><div><b>Something went wrong</b><span>Please try again in a moment.</span></div></div>}
                     {t.final?.refused && (
-                      <div className="refusal">
+                      <div className="refusal" dir="auto">
                         <ShieldX size={20} style={{ color: 'var(--coral)', flex: 'none' }} />
-                        <div><b>I couldn't find this in your documents.</b><span>{t.final.reason === 'no-documents' ? 'Switch on at least one document in your library.' : 'Rather than guess, Citelle only answers from your files. Try rephrasing, or add a document that covers it.'}</span></div>
+                        <div><b>{TEXTS[t.final.lang || 'english'].refusalTitle}</b><span>{t.final.reason === 'no-documents' ? TEXTS[t.final.lang || 'english'].noDocs : TEXTS[t.final.lang || 'english'].refusalBody}</span></div>
                       </div>
                     )}
                     {t.final && !t.final.refused && t.final.text && (
                       <div className="answer-card"><Answer text={t.final.text} onCite={(n, e) => { if (t === last) cite(n, e); }} active={t === last ? active : null} sources={t.final.sources} /></div>
                     )}
+                    {t.final?.general && <p className="general-note" dir="auto">{TEXTS[t.final.lang || 'english'].general}</p>}
                     {t.final?.quotes && (
                       <>
                         <p className="note-line">{t.final.note || 'The AI writer is offline, so here are the exact passages from your documents that match your question.'}</p>
@@ -282,7 +283,7 @@ export default function Workspace() {
                         })}
                       </>
                     )}
-                    {t.final && !t.final.refused && t.final.sources?.length > 0 && !t.final.quotes && (
+                    {t.final && !t.final.refused && t.final.used?.length > 0 && !t.final.quotes && (
                       <div className="src-row">
                         <span className="lbl">Sources</span>
                         {t.final.sources.map((c, i) => (t.final.used.includes(i + 1) || t.final.quotes) && (
@@ -292,8 +293,13 @@ export default function Workspace() {
                         ))}
                       </div>
                     )}
-                    {t.retrieval?.translated && <span className="translated">Searched in English as: <b>{t.retrieval.translated}</b></span>}
-                    {t.final?.model && <span className="meta-line">Answered by {t.final.model} from {t.final.sources.length} retrieved passages</span>}
+                    {t.final && !t.final.refused && (t.retrieval?.translated || t.final.model) && (
+                      <details className="tech">
+                        <summary>Details</summary>
+                        {t.retrieval?.translated && <span>Searched your files in English as: <b>{t.retrieval.translated}</b></span>}
+                        {t.final.model && <span>Written by {t.final.model} from {t.final.used?.length || 0} of {t.final.sources.length} passages</span>}
+                      </details>
+                    )}
                   </div>
                 </div>
               </div>

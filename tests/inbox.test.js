@@ -10,6 +10,11 @@ describe('inbox', () => {
     expect(passwordOk('123456789')).toBe(false);
     expect(passwordOk('')).toBe(false);
     expect(passwordOk(undefined)).toBe(false);
+    expect(passwordOk(' 1234567890 ')).toBe(true);
+    expect(passwordOk('۱۲۳۴۵۶۷۸۹۰')).toBe(true);
+    expect(passwordOk('١٢٣٤٥٦٧٨٩٠')).toBe(true);
+    process.env.INBOX_PASSWORD = '1234567890\n';
+    expect(passwordOk('1234567890')).toBe(true);
     delete process.env.INBOX_PASSWORD;
     expect(passwordOk('1234567890')).toBe(false);
   });

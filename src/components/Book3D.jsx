@@ -9,13 +9,14 @@ export function Cover() {
 // A real 3D book: front cover, spine, page edges and back, turning towards the pointer.
 export default function Book3D() {
   const ref = useRef(null);
-  useTilt(ref, { max: 16, base: { x: 6, y: -26 } });
+  useTilt(ref, { max: 12, base: { x: 5, y: -20 } });
   return (
     <div className="book3d-stage">
       <div className="book3d" ref={ref} role="img" aria-label="The Neural Ink book">
-        <div className="front"><Cover /></div>
+        <div className="front"><Cover /><i className="gloss" /></div>
         <div className="spine"><span>Neural Ink · Nimra Imran</span></div>
         <div className="edge" />
+        <div className="top" />
         <div className="back" />
       </div>
     </div>

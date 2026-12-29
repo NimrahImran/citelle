@@ -322,18 +322,84 @@ export function extractiveAnswer(query, chunks) {
   return picks.sort((a, b) => b.score - a.score).slice(0, 3).map(({ quote, source }) => ({ quote, source }));
 }
 
+// ---------------------------------------------------------------- reply language
+
+// Each message is answered in the language it was written in, even when one chat mixes them:
+// Urdu script -> Urdu, Roman Urdu -> Roman Urdu, everything else -> English.
+const ROMAN_STRONG = new Set(('kya kia hai hain hay hota hoti hote kaise kaisay kese kyun kyon mein mujhe ko ka ki ke se aur ' +
+  'nahi nahin karna karte karta krna batao bataen bataye samjhao matlab kis kon kaun isay iska uska wala chahiye sakte ' +
+  'sakta liye tarah farq kab kahan kitna kitne yeh ye woh wo aap apna apni tareef tarif kaun hum mera meri tum').split(' '));
+
+export function detectLanguage(text) {
+  const t = String(text || '');
+  const arabic = (t.match(/[\u0600-\u06FF]/g) || []).length;
+  const latin = (t.match(/[A-Za-z]/g) || []).length;
+  if (arabic && arabic >= latin * 0.3) return 'urdu';
+  const words = t.toLowerCase().match(/[a-z]+/g) || [];
+  const roman = words.filter((w) => ROMAN_STRONG.has(w)).length;
+  if (roman >= 2 || (roman === 1 && words.length <= 4 && !/\b(what|how|why|is|are|the|do|does)\b/.test(t.toLowerCase()))) return 'roman';
+  return 'english';
+}
+
+export const LANGUAGE_NAME = { english: 'English', roman: 'Roman Urdu', urdu: 'Urdu (Urdu script)' };
+
+// Fixed texts the app shows itself (not written by the model), in each reply language.
+export const TEXTS = {
+  english: {
+    refusalTitle: "I couldn't find this in your documents.",
+    refusalBody: 'Citelle answers from your files, and this question is not about anything in them. Try asking about a topic your documents cover, or add a document that covers it.',
+    noDocs: 'Switch on at least one document in your library first.',
+    general: 'General answer: your files talk about this topic but do not explain it directly.',
+    hello: 'Hello! Ask me anything about your documents. I will answer with the exact file and page.',
+    salam: 'Walaikum assalam! Ask me anything about your documents.',
+    howAreYou: 'I am doing well, thank you! What would you like to know from your documents?',
+    thanks: "You're welcome! Ask another question whenever you like.",
+    busy: 'The AI writer is busy right now, so here are the exact passages from your documents that match your question.',
+  },
+  roman: {
+    refusalTitle: 'Yeh baat aap ki files mein nahi mili.',
+    refusalBody: 'Citelle sirf aap ki files se jawab deta hai, aur yeh sawal un ke kisi topic ke bare mein nahi. Files ke kisi topic ke bare mein poochein, ya woh file add karein jis mein yeh baat ho.',
+    noDocs: 'Pehle library mein kam az kam ek file on karein.',
+    general: 'Aam jawab: aap ki files is topic par baat karti hain, lekin isay seedha nahi samjhatin.',
+    hello: 'Hello! Apni files ke bare mein kuch bhi poochein. Main jawab ke saath file aur page number bhi bataun ga.',
+    salam: 'Walaikum assalam! Apni files ke bare mein kuch bhi poochein. Main jawab ke saath file aur page number bhi bataun ga.',
+    howAreYou: 'Main theek hoon, shukriya! Batayein, aap apni files se kya jaanna chahte hain?',
+    thanks: 'Koi baat nahi! Jab chahein agla sawal poochein.',
+    busy: 'AI abhi masroof hai, is liye aap ki files se woh hisse yahan hain jo sawal se milte hain.',
+  },
+  urdu: {
+    refusalTitle: 'یہ بات آپ کی فائلوں میں نہیں ملی۔',
+    refusalBody: 'Citelle صرف آپ کی فائلوں سے جواب دیتا ہے، اور یہ سوال ان کے کسی موضوع کے بارے میں نہیں۔ فائلوں کے کسی موضوع کے بارے میں پوچھیں، یا وہ فائل شامل کریں جس میں یہ بات ہو۔',
+    noDocs: 'پہلے لائبریری میں کم از کم ایک فائل آن کریں۔',
+    general: 'عام جواب: آپ کی فائلیں اس موضوع پر بات کرتی ہیں، لیکن اسے سیدھا نہیں سمجھاتیں۔',
+    hello: 'السلام علیکم! اپنی فائلوں کے بارے میں کچھ بھی پوچھیں۔ میں جواب کے ساتھ فائل اور صفحہ بھی بتاؤں گا۔',
+    salam: 'وعلیکم السلام! اپنی فائلوں کے بارے میں کچھ بھی پوچھیں۔ میں جواب کے ساتھ فائل اور صفحہ بھی بتاؤں گا۔',
+    howAreYou: 'میں ٹھیک ہوں، شکریہ! بتائیں، آپ اپنی فائلوں سے کیا جاننا چاہتے ہیں؟',
+    thanks: 'کوئی بات نہیں! جب چاہیں اگلا سوال پوچھیں۔',
+    busy: 'اے آئی ابھی مصروف ہے، اس لیے آپ کی فائلوں سے وہ حصے یہاں ہیں جو سوال سے ملتے ہیں۔',
+  },
+};
+
 // ---------------------------------------------------------------- small talk
 
-// Greetings and thanks get an instant reply: no search, no model call, no waiting.
-const GREETING = /^(hi+|hello+|hey+|hiya|good (morning|afternoon|evening)|yo)\b/;
-const SALAM = /^(assalam|asalam|salam|aoa|as-salamu|السلام)/;
-const THANKS = /^(thanks?|thank you|thx|shukriya|shukria|jazak ?allah|ok(ay)?|great|nice)\b/;
+// Greetings, "how are you" and thanks get an instant reply in the same language: no search, no model call.
+const GREETING = /^(hi+|hello+|hey+|hiya|helo|good (morning|afternoon|evening)|yo)\b/;
+const SALAM = /^(assalam|asalam|aslam|salam|slam|aoa|as-salamu|السلام|سلام)/;
+const HOW = /^(how are you|how r u|how are u|kaise ho|kaisi ho|kese ho|kesi ho|kya haal|kia haal|kaisay ho|آپ کیسے|کیسے ہو|کیا حال)/;
+const THANKS = /^(thanks?|thank you|thx|ty|shukriya|shukria|shukriyah|jazak ?allah|ok(ay)?|great|nice|شکریہ|جزاک)/;
 
 export function smallTalk(text) {
-  const t = text.trim().toLowerCase().replace(/[!.?,\s]+$/g, '');
-  if (!t || t.split(/\s+/).length > 5) return null;
-  if (SALAM.test(t)) return 'Walaikum assalam! Apni files ke bare mein kuch bhi poochein. Main jawab ke sath file aur page number bhi bataun ga.';
-  if (GREETING.test(t)) return 'Hello! Ask me anything about your documents, and I will answer with the exact file and page.';
-  if (THANKS.test(t)) return 'You\'re welcome. Ask another question whenever you like.';
-  return null;
+  const t = text.trim().toLowerCase().replace(/[!.?,؟۔\s]+$/g, '');
+  if (!t || t.split(/\s+/).length > 6) return null;
+  let lang = detectLanguage(t);
+  let key = null;
+  if (SALAM.test(t)) { key = 'salam'; if (lang === 'english') lang = 'roman'; }
+  else if (HOW.test(t)) key = 'howAreYou';
+  else if (GREETING.test(t)) key = 'hello';
+  else if (THANKS.test(t)) key = 'thanks';
+  if (!key) return null;
+  if (lang === 'english' && /\b(shukriya|shukria|shukriyah|jazak|kaise|kaisi|kese|kesi|kaisay|haal)/.test(t)) lang = 'roman';
+  // "hello, kaise ho" style mixes: a greeting followed by Roman Urdu words is answered in Roman Urdu.
+  if (key === 'hello' && /\b(kaise|kaisi|kese|kesi|haal|ho)\b/.test(t)) { key = 'howAreYou'; lang = 'roman'; }
+  return TEXTS[lang][key];
 }

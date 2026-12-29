@@ -25,6 +25,9 @@ http.createServer(async (req, res) => {
     try { await routes[url.pathname](req, res); } catch (e) { console.error(e); if (!res.headersSent) { res.statusCode = 500; res.end('error'); } }
     return;
   }
+  // The book's stored vectors come from the real Gemini model; the offline fake can't be compared with
+  // them, so in mock mode the browser embeds the book with the fake instead.
+  if (process.env.MOCK_GEMINI && url.pathname === '/data/neural-ink.vectors.json') { res.statusCode = 404; return res.end('not found'); }
   let file = normalize(join(root, decodeURIComponent(url.pathname)));
   if (!file.startsWith(root)) { res.statusCode = 403; return res.end(); }
   try { if ((await stat(file)).isDirectory()) file = join(file, 'index.html'); } catch { file = join(root, 'index.html'); }

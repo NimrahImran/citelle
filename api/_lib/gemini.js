@@ -2,7 +2,10 @@
 // The API key is read from the GEMINI_API_KEY environment variable and never sent to the browser.
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
-const STATIC_GENERATION = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+const STATIC_GENERATION = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-flash-latest', 'gemini-flash-lite-latest'];
+// Gemma models have their own, much larger free quota: the last line of defence when every Gemini model is busy.
+const STATIC_GEMMA = ['gemma-3-27b-it', 'gemma-3-12b-it'];
+export const isGemma = (m) => /^gemma-/.test(m);
 const STATIC_EMBEDDING = ['gemini-embedding-001', 'text-embedding-004'];
 
 export const hasKey = () => Boolean(process.env.GEMINI_API_KEY);
@@ -37,7 +40,9 @@ const versionOf = (name) => Number((name.match(/gemini-(\d+(?:\.\d+)?)/) || [])[
 
 export function rankGenerationModels(names) {
   const stable = names.filter((n) => /^gemini-\d+(\.\d+)?-flash(-lite)?$/.test(n));
-  return stable.sort((a, b) => versionOf(b) - versionOf(a) || Number(a.endsWith('-lite')) - Number(b.endsWith('-lite')));
+  stable.sort((a, b) => versionOf(b) - versionOf(a) || Number(a.endsWith('-lite')) - Number(b.endsWith('-lite')));
+  const gemma = names.filter((n) => /^gemma-\d+n?-(27|12)b-it$/.test(n)).sort((a, b) => b.localeCompare(a));
+  return [...stable, ...gemma];
 }
 
 export function rankEmbeddingModels(names) {
@@ -61,7 +66,7 @@ export async function listModels() {
   const pref = (env, found, fallback) => [...new Set([env, ...found, ...fallback].filter(Boolean))];
   modelCache = {
     at: Date.now(),
-    generation: pref(process.env.GEMINI_MODEL, generation, STATIC_GENERATION),
+    generation: pref(process.env.GEMINI_MODEL, generation, [...STATIC_GENERATION, ...STATIC_GEMMA]),
     embedding: pref(process.env.GEMINI_EMBED_MODEL, embedding, STATIC_EMBEDDING),
   };
   return modelCache;
@@ -189,7 +194,24 @@ export async function embedTexts(texts, taskType, dims = 768, { batch = 50, maxW
 const THINKING_VARIANTS = [{ thinkingBudget: 0 }, { thinkingLevel: 'low' }, null];
 const variantFor = new Map();
 
+// Gemma models take no system instruction and no thinking setting: the instruction goes into the first message.
+function forGemma(body) {
+  const sys = body.systemInstruction?.parts?.map((p) => p.text).join('\n');
+  const contents = body.contents.map((c) => ({ ...c, parts: [...c.parts] }));
+  if (sys) {
+    const first = contents.findIndex((c) => c.role === 'user');
+    if (first >= 0) contents[first].parts.unshift({ text: `Instructions:\n${sys}\n\n` });
+  }
+  const { systemInstruction, ...rest } = body;
+  return { ...rest, contents };
+}
+
 async function openStream(model, body, signal) {
+  if (isGemma(model)) {
+    const res = await call(`models/${model}:streamGenerateContent?alt=sse`, forGemma(body), { stream: true, signal });
+    variantFor.set(model, 2);
+    return res;
+  }
   const start = variantFor.get(model) ?? 0;
   let lastErr;
   for (let v = start; v < THINKING_VARIANTS.length; v++) {

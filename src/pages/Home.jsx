@@ -72,7 +72,7 @@ function Hero() {
         </div>
         <div className="hero-card">
           <h1>Your documents, <em className="accent">ready to answer.</em></h1>
-          <p>Ask in English, Urdu or Roman Urdu. Every answer shows the file and page it came from, and if your files don't say it, Citelle tells you so.</p>
+          <p>Ask in English, Urdu or Roman Urdu. Every answer shows the page it came from.</p>
           <div className="hero-actions">
             <Link to="/workspace" className="btn btn-primary">Ask the demo book <Arrow size={17} /></Link>
             <Link to="/why-rag" className="btn btn-ghost">Why not just Google?</Link>
@@ -92,15 +92,15 @@ function Steps() {
         <div className="section-head" data-reveal>
           <span className="kicker">How an answer is made</span>
           <h2>Three steps between your question and <em className="accent">its proof.</em></h2>
-          <p>This method is called RAG, retrieval-augmented generation. The AI is not retrained on your files. It looks up the right pages first and then writes only from them, like an open-book exam.</p>
+          <p>This method is called RAG (retrieval-augmented generation). Think of an open-book exam: the AI first looks up the right pages in your files, then writes its answer only from them.</p>
         </div>
         <div className="steps">
           <article className="step" data-reveal>
             <div className="step-text">
               <span className="idx">/ 01</span>
               <h3>Your files become a searchable library.</h3>
-              <p>Each PDF is read page by page and cut into short, overlapping passages. Every passage is turned into a list of numbers that captures its meaning, called an embedding.</p>
-              <span className="term"><b>embedding</b> 768 numbers per passage</span>
+              <p>Citelle reads each PDF page by page and cuts it into short passages, each labelled with its page number. Think of index cards for your files.</p>
+              <span className="term">Every passage remembers its page</span>
             </div>
             <div className="step-visual">
               <div className="pages3d">{[0, 1, 2, 3].map((k) => <div key={k} className="pg">{[90, 70, 84, 60, 76, 88, 52].map((w, j) => <i key={j} className={k === 3 && j === 2 ? 'hl' : ''} style={{ width: `${w}%` }} />)}</div>)}</div>
@@ -119,8 +119,8 @@ function Steps() {
             <div className="step-text">
               <span className="idx">/ 02</span>
               <h3>Your question finds its pages.</h3>
-              <p>The question gets its own embedding and is compared with every passage by meaning, and by keywords too. The closest passages win. Urdu and Roman Urdu questions are searched in English and in their own words.</p>
-              <span className="term"><b>hybrid search</b> meaning + BM25 keywords</span>
+              <p>Your question is compared with every passage, by meaning and by matching words, and the closest few are picked. A question in Urdu or Roman Urdu finds English pages too.</p>
+              <span className="term">Searches by meaning, not only exact words</span>
             </div>
             <div className="step-visual">
               <svg className="beams" viewBox="0 0 600 340" preserveAspectRatio="none" aria-hidden="true">
@@ -142,8 +142,8 @@ function Steps() {
             <div className="step-text">
               <span className="idx">/ 03</span>
               <h3>The answer carries its proof.</h3>
-              <p>The AI writes only from the winning passages and puts a page chip on every claim. Tap a chip and the real page opens. If no passage is close enough, Citelle refuses instead of guessing.</p>
-              <span className="term"><b>refusal</b> below a 50% meaning match</span>
+              <p>The AI writes the answer only from those passages and puts a page chip on every claim. Tap the chip and the real page opens. If nothing matches, Citelle says so instead of guessing.</p>
+              <span className="term">No page, no answer</span>
             </div>
             <div className="step-visual">
               <div className="proof">
@@ -178,7 +178,7 @@ function BookFeature() {
         <div data-reveal>
           <span className="kicker">The demo library</span>
           <h2 className="serif" style={{ fontSize: 'clamp(48px, 6vw, 86px)', margin: '16px 0 14px' }}>Neural Ink</h2>
-          <p className="muted" style={{ fontSize: 17.5, maxWidth: 520 }}>An 84-page illustrated guide to AI and data science, written for this project: Python, statistics, machine learning, deep learning, language models and RAG, with diagrams, code and review questions. It is the book Citelle answers from in the live demo.</p>
+          <p className="muted" style={{ fontSize: 18, maxWidth: 520 }}>An 84-page illustrated guide to AI and data science, written for this project: Python, statistics, machine learning, deep learning, language models and RAG, with diagrams, code and review questions. It is the book Citelle answers from in the live demo.</p>
           <div className="hero-actions" style={{ marginTop: 26 }}>
             <Link to="/book" className="btn btn-primary">Read Neural Ink <Arrow size={17} /></Link>
             <Link to={`/workspace?q=${encodeURIComponent('What will I learn from Neural Ink?')}`} className="btn btn-ghost">Ask it a question</Link>

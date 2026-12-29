@@ -130,28 +130,48 @@ const DUST_FRAG = /* glsl */ `
 `;
 
 function makeWordTexture(THREE, word) {
-  const fs = 420;
+  // Tall, solid letters with a soft metallic fade (light at the top, dusk-pink lower down), like
+  // lettering cut from brushed metal. Drawn once to a canvas and used as a texture.
+  const fs = 520;
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d');
   ctx.font = `400 ${fs}px Anton`;
-  const spacing = fs * 0.02;
+  const spacing = fs * 0.045;
   const widths = [...word].map((ch) => ctx.measureText(ch).width);
   const textW = widths.reduce((a, b) => a + b, 0) + spacing * (word.length - 1);
-  c.width = Math.ceil(textW + 40);
-  c.height = Math.ceil(fs * 1.25);
+  const pad = 30;
+  c.width = Math.ceil(textW + pad * 2);
+  c.height = Math.ceil(fs * 1.16);
   ctx.font = `400 ${fs}px Anton`;
   ctx.textBaseline = 'alphabetic';
-  const g = ctx.createLinearGradient(0, fs * 0.08, 0, c.height);
-  g.addColorStop(0, 'rgba(255,246,244,0.97)');
-  g.addColorStop(0.45, 'rgba(245,202,201,0.78)');
-  g.addColorStop(0.8, 'rgba(210,104,97,0.18)');
-  g.addColorStop(1, 'rgba(210,104,97,0)');
+  const base = fs * 1.06;
+  const top = base - fs * 0.86;
+  const g = ctx.createLinearGradient(0, top, 0, base);
+  g.addColorStop(0, '#FFF8F6');
+  g.addColorStop(0.35, '#F7DCDA');
+  g.addColorStop(0.7, '#E2B4B8');
+  g.addColorStop(1, '#B98593');
+  // a faint dark edge keeps the letters crisp against a bright sky
+  ctx.shadowColor = 'rgba(48, 28, 47, 0.35)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
   ctx.fillStyle = g;
-  let x = 20;
-  [...word].forEach((ch, i) => { ctx.fillText(ch, x, fs * 1.08); x += widths[i] + spacing; });
+  let x = pad;
+  [...word].forEach((ch, i) => { ctx.fillText(ch, x, base); x += widths[i] + spacing; });
+  // a thin highlight along the top of each letter
+  ctx.shadowColor = 'transparent';
+  ctx.globalCompositeOperation = 'source-atop';
+  const shine = ctx.createLinearGradient(0, top, 0, top + fs * 0.08);
+  shine.addColorStop(0, 'rgba(255,255,255,0.9)');
+  shine.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = shine;
+  ctx.fillRect(0, top - 4, c.width, fs * 0.08 + 4);
+  ctx.globalCompositeOperation = 'source-over';
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
   return { tex, aspect: c.width / c.height };
 }
 
@@ -244,7 +264,7 @@ async function start(THREE, host, { reduced, onReady }) {
   scene.add(dust);
 
   // ---------------------------------------------------------------- layout
-  const L = { roomY: 0, roomH: 1, waterY: 0, H0: 1, lookY: 0, portrait: false };
+  const L = { roomX: 0, roomY: 0, roomH: 1, waterY: 0, H0: 1, lookY: 0, portrait: false };
   function layout() {
     const w = host.clientWidth || 1, h = host.clientHeight || 1;
     renderer.setSize(w, h, false);
@@ -273,6 +293,9 @@ async function start(THREE, host, { reduced, onReady }) {
     const bottomFromTop = portrait ? 0.56 : 0.75;
     const by = (0.5 - bottomFromTop) * H0;
     L.roomH = rh;
+    // On wide screens the room sits a little right of centre, so the text card on the left never covers it.
+    const cardRight = -W0 / 2 + W0 * (Math.min(410, w * 0.42) / w);
+    L.roomX = portrait ? 0 : Math.min(W0 * 0.12, Math.max(0, cardRight + rw / 2 + W0 * 0.012));
     L.roomY = by + rh / 2;
     L.waterY = by - H0 * 0.006;
     room.scale.set(rw, rh, 1);
@@ -281,9 +304,9 @@ async function start(THREE, host, { reduced, onReady }) {
 
     // the word, partly behind the room
     const Ht = vh(D + 10), Wt = Ht * camera.aspect;
-    const ww = (portrait ? 0.92 : 0.84) * Wt;
+    const ww = (portrait ? 0.9 : 0.86) * Wt;
     wordMesh.scale.set(ww, ww / word.aspect, 1);
-    const wordCenterFromTop = portrait ? 0.2 : 0.34;
+    const wordCenterFromTop = portrait ? 0.19 : 0.33;
     wordMesh.position.y = (0.5 - wordCenterFromTop) * Ht;
   }
 
@@ -311,7 +334,7 @@ async function start(THREE, host, { reduced, onReady }) {
     const intro = reduced ? 1 : ease((time - 0.25) / 2.2);
     uTime.value = time;
     uReveal.value = intro;
-    wordMat.opacity = ease((time - 0.6) / 1.8) * 0.92;
+    wordMat.opacity = ease((time - 0.6) / 1.8);
     glow.material.uniforms.uAlpha.value = 0.75 * intro;
 
     pointer.x += (pointer.tx - pointer.x) * 0.04;
@@ -327,6 +350,9 @@ async function start(THREE, host, { reduced, onReady }) {
     // floating: the room rises and falls, its reflection does the opposite
     const float = motion * (Math.sin(time * 0.62) * 0.012 + Math.sin(time * 0.27) * 0.006) * L.H0;
     const rise = (1 - intro) * -0.05 * L.H0;
+    room.position.x = L.roomX;
+    refl.position.x = L.roomX;
+    glow.position.x = L.roomX;
     room.position.y = L.roomY + float + rise;
     room.rotation.z = motion * Math.sin(time * 0.45) * 0.006;
     room.rotation.y = pointer.x * 0.07;

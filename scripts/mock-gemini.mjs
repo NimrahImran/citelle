@@ -14,6 +14,17 @@ function vec(text, dims = 768) {
   return Array.from(v, (x) => x / n);
 }
 
+// A few fixed translations, standing in for Gemini's translation of Urdu and Roman Urdu questions.
+const TRANSLATE = {
+  'ai kya hai?': 'What is AI?',
+  'اے آئی کیا ہے؟': 'What is AI?',
+  'overfitting kya hota hai aur isay kaise rokte hain?': 'What is overfitting and how do you prevent it?',
+  'overfitting kya hota hai?': 'What is overfitting?',
+  'chunks overlap kyun kiye jate hain?': 'Why are chunks overlapped?',
+  'chutti kitne din ki milti hai?': 'How many days of annual leave do staff get?',
+};
+const english = (q) => TRANSLATE[q.trim().toLowerCase()] || TRANSLATE[q.trim()] || q;
+
 export function installMockGemini() {
   const real = globalThis.fetch;
   globalThis.fetch = async (url, opts = {}) => {
@@ -23,6 +34,8 @@ export function installMockGemini() {
     if (u.includes('/models?')) {
       return json({ models: [
         { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+        { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
+        { name: 'models/gemma-3-27b-it', supportedGenerationMethods: ['generateContent'] },
         { name: 'models/gemini-embedding-2', supportedGenerationMethods: ['embedContent'] },
         { name: 'models/gemini-embedding-001', supportedGenerationMethods: ['embedContent'] },
       ] });
@@ -35,9 +48,33 @@ export function installMockGemini() {
       const text = `سفر شرعی کی شرائط (حصہ ${n})\nمسئلہ نمبر ${n}1: شرعی سفر کی مقدار آج کل کے حساب سے بانوے کلو میٹر ہے، یہ بات صفحہ ${n} پر ہے۔\nمسئلہ نمبر ${n}2: بانوے کلو میٹر یا اس سے زیادہ دور جانے کا ارادہ سفر کے احکام کی ابتدا کو لازم ہے، حوالہ ${n}۔`;
       return new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] })}\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } });
     }
+    // MOCK_BUSY=1: every Gemini model is out of quota, so only the Gemma fallback can answer.
+    if (process.env.MOCK_BUSY && u.includes(':streamGenerateContent') && /models\/gemini-/.test(u)) {
+      return new Response('{"error":{"message":"Resource has been exhausted (e.g. check quota). Please retry in 30s."}}', { status: 429 });
+    }
+    if (u.includes(':streamGenerateContent') && /models\/gemma-/.test(u) && (body.systemInstruction || body.generationConfig?.thinkingConfig)) {
+      return new Response('{"error":{"message":"Developer instruction is not enabled for models/gemma-3-27b-it"}}', { status: 400 });
+    }
+    if (u.includes(':streamGenerateContent') && /Translate the user/.test(body.systemInstruction?.parts?.[0]?.text || '')) {
+      const q = body.contents[0].parts[0].text;
+      const text = english(q) === q ? q : english(q);
+      return new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] })}\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    }
+    if (u.includes(':streamGenerateContent') && body.contents.at(-1).parts.some((p) => /Reply language:/.test(p.text || ''))) {
+      const msg = body.contents.at(-1).parts.map((p) => p.text || '').join('\n');
+      const lang = (/Reply language: (.+)/.exec(msg) || [])[1] || 'English';
+      const qq = english(msg.split('Question:').pop().trim()).toLowerCase();
+      if (/\b(ai|artificial intelligence)\b/.test(qq) && /(what is|kya|define|definition|tareef|کیا)/.test(qq) || /اے آئی/.test(qq)) {
+        const general = { English: 'AI (artificial intelligence) means giving machines the ability to do tasks that normally need human thinking, such as understanding language, spotting patterns and making decisions.',
+          'Roman Urdu': 'AI (artificial intelligence) ka matlab hai machines ko woh kaam karna sikhana jin ke liye aam taur par insaani soch chahiye, jaise zubaan samajhna, patterns pehchanna aur faislay karna.',
+          'Urdu (Urdu script)': 'اے آئی (آرٹیفیشل انٹیلیجنس) کا مطلب ہے مشینوں کو وہ کام سکھانا جن کے لیے عام طور پر انسانی سوچ چاہیے، جیسے زبان سمجھنا، پیٹرن پہچاننا اور فیصلے کرنا۔' }[lang] || '';
+        const text = `[GENERAL]\n${general}`;
+        return new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] })}\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+      }
+    }
     if (u.includes(':streamGenerateContent')) {
-      const msg = body.contents.at(-1).parts[0].text;
-      const q = msg.split('Question:').pop().toLowerCase();
+      const msg = body.contents.at(-1).parts.map((p) => p.text || '').join('\n');
+      const q = english(msg.split('Question:').pop().trim()).toLowerCase();
       const qs = new Set((q.match(/[a-z]+|[\u0600-\u06FF]{3,}/g) || []).filter((w) => w.length > 3 || /[\u0600-\u06FF]/.test(w)).map(canon));
       const sources = [...msg.matchAll(/<source id="(\d+)"[^>]*>\n([\s\S]*?)\n<\/source>/g)];
       const picks = [];

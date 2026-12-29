@@ -20,6 +20,7 @@ export default function Inbox() {
   const [messages, setMessages] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState(false);
   const [confirm, setConfirm] = useState(null);
 
   async function load(pw = password) {
@@ -60,7 +61,10 @@ export default function Inbox() {
             </div>
             <div className="field">
               <label htmlFor="pw">Password</label>
-              <input id="pw" className="input" type="password" inputMode="numeric" autoComplete="current-password" value={input} onChange={(e) => setInput(e.target.value)} autoFocus />
+              <div className="pw-wrap">
+                <input id="pw" className="input" type={show ? 'text' : 'password'} inputMode="numeric" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={input} onChange={(e) => { setInput(e.target.value); setError(''); }} autoFocus />
+                <button type="button" className="pw-eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? 'Hide' : 'Show'}</button>
+              </div>
             </div>
             {error && <p className="err" role="alert" style={{ margin: 0 }}>{error}</p>}
             <button className="btn btn-primary" disabled={busy || !input.trim()} style={{ justifySelf: 'start' }}><Lock size={16} />{busy ? 'Opening…' : 'Open inbox'}</button>

@@ -86,7 +86,7 @@ function Footer() {
         <div className="footer-word" aria-hidden="true">CITELLE</div>
         <div className="footer-bottom">
           <span>Built by <b style={{ color: 'var(--text)' }}>{SITE.owner}</b>, {SITE.role}</span>
-          <span>Embeddings · Hybrid search · Grounded answers · Page citations</span>
+          <span>Answers from your files, with the page for every claim</span>
         </div>
       </div>
     </footer>
@@ -120,11 +120,18 @@ export default function App() {
 
   useEffect(() => {
     document.title = TITLES[pathname] || 'Citelle';
-    if (hash) {
-      const el = document.getElementById(hash.slice(1));
-      if (el) { setTimeout(() => el.scrollIntoView({ behavior: 'smooth' }), 350); return; }
-    }
     window.scrollTo(0, 0);
+    if (!hash) return undefined;
+    // Pages load lazily, so wait (up to 3 s) for the target to exist, then scroll to it.
+    let tries = 0;
+    const timer = setInterval(() => {
+      const el = document.getElementById(hash.slice(1));
+      if (el || ++tries > 30) {
+        clearInterval(timer);
+        if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth' }), 250);
+      }
+    }, 100);
+    return () => clearInterval(timer);
   }, [pathname, hash]);
 
   // A bare page with only the film, used to export it frame by frame as a video.

@@ -11,10 +11,21 @@ const useMemory = () => !process.env.BLOB_READ_WRITE_TOKEN && process.env.LOCAL_
 export const inboxConfigured = () => !!process.env.BLOB_READ_WRITE_TOKEN || process.env.LOCAL_INBOX === '1';
 
 // Compares the given password with INBOX_PASSWORD in constant time (hashing first evens the lengths).
+// Phones may type Urdu/Arabic digits (۱۲۳ / ١٢٣) or add spaces; both count as the same password.
+export function normalizePassword(v) {
+  return String(v ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/\s+/g, '')
+    .normalize('NFKC');
+}
+
 export function passwordOk(given) {
-  const real = process.env.INBOX_PASSWORD;
-  if (!real || typeof given !== 'string' || !given) return false;
-  const a = createHash('sha256').update(given).digest();
+  const real = normalizePassword(process.env.INBOX_PASSWORD);
+  if (!real || typeof given !== 'string') return false;
+  const typed = normalizePassword(given);
+  if (!typed) return false;
+  const a = createHash('sha256').update(typed).digest();
   const b = createHash('sha256').update(real).digest();
   return timingSafeEqual(a, b);
 }

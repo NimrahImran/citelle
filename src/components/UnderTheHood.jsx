@@ -175,9 +175,10 @@ const API = [
     res: `{ "model": "gemini-…-flash", "text": "سفر کے احکام\\nشرعی سفر کی مقدار …" }`,
   },
   {
-    method: 'POST', path: '/api/answer', text: 'Writes a cited answer from the numbered sources it receives. Streams newline-delimited JSON events. Falls back to the next available model on quota or outage.',
+    method: 'POST', path: '/api/answer', text: 'Writes a cited answer from the numbered sources it receives, in the language of the question (English, Urdu or Roman Urdu). Streams newline-delimited JSON events. Falls back to the next Gemini model on quota or outage, then to Gemma.',
     req: `{
   "question": "Why do RAG systems overlap chunks?",
+  "lang": "english",
   "sources": [{ "file": "Neural_Ink.pdf", "page": "${PAGES['s7-3']}", "text": "..." }],
   "history": [{ "role": "user", "text": "..." }, { "role": "assistant", "text": "..." }]
 }`,
@@ -194,14 +195,24 @@ const API = [
 // evaluation you can run, settings, API reference, security and project structure.
 export default function UnderTheHood() {
   const lib = useLibrary();
+  // Closed by default so everyday visitors are not buried in engineering detail; a link to any
+  // technical section (or #under-the-hood) opens it.
+  const [open, setOpen] = useState(() => typeof window !== 'undefined' && /^#(under-the-hood|architecture|inspector|evaluation|settings|api|security|stack)$/.test(window.location.hash));
+  useEffect(() => {
+    const onHash = () => { if (/^#(under-the-hood|architecture|inspector|evaluation|settings|api|security|stack)$/.test(window.location.hash)) setOpen(true); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   return (
     <section className="section" id="under-the-hood" style={{ paddingTop: 40 }}>
       <div className="container">
       <div className="section-head">
         <span className="kicker">Technical view</span>
         <h2>Under the hood of <em className="accent">Citelle</em></h2>
-        <p>Architecture, live retrieval, evaluation and API reference, for engineers and technical buyers who want to see exactly how answers are produced.</p>
+        <p>For engineers and technical buyers: the architecture, a live retrieval test, an evaluation you can run, settings and the API.</p>
+        <button type="button" className="btn btn-ghost" aria-expanded={open} aria-controls="tech-body" onClick={() => setOpen((v) => !v)} style={{ marginTop: 8 }}><Code size={16} />{open ? 'Hide the technical details' : 'Show the technical details'}</button>
       </div>
+      {open && <div id="tech-body">
       <nav className="tech-nav" aria-label="Technical sections">
         {SECTIONS.map(([id, l]) => <a key={id} href={`#${id}`} className="chip">{l}</a>)}
       </nav>
@@ -233,7 +244,7 @@ export default function UnderTheHood() {
               ['/api/inbox', 'Password-protected message list, checked on the server'],
               ['/api/health', 'Configuration status without secrets'],
               ['Build step', 'Neural Ink pre-embedded at deploy time, stored as 8-bit vectors'],
-            ].map(([b, s]) => <div key={b} className="arch-step"><Code size={18} style={{ flex: 'none', marginTop: 2 }} /><div><b className="mono" style={{ fontSize: 13.5 }}>{b}</b><span>{s}</span></div></div>)}
+            ].map(([b, s]) => <div key={b} className="arch-step"><Code size={18} style={{ flex: 'none', marginTop: 2 }} /><div><b className="mono" style={{ fontSize: 14 }}>{b}</b><span>{s}</span></div></div>)}
             <div className="arch-step" style={{ borderColor: 'rgba(143,214,180,.35)' }}><Shield size={18} style={{ color: 'var(--green)', flex: 'none', marginTop: 2 }} /><div><b>Secrets stay here</b><span>The Gemini key, email credentials, storage token and inbox password live only in environment variables.</span></div></div>
           </div>
         </div>
@@ -270,7 +281,7 @@ export default function UnderTheHood() {
           {API.map((a) => (
             <div key={a.path}>
               <div className="endpoint"><span className={`method${a.method === 'GET' ? ' get' : ''}`}>{a.method}</span><b className="mono">{a.path}</b></div>
-              <p className="muted" style={{ margin: '0 0 10px', fontSize: 14.5 }}>{a.text}</p>
+              <p className="muted" style={{ margin: '0 0 10px', fontSize: 15 }}>{a.text}</p>
               <div className="grid-2">
                 <pre className="code">{a.req}</pre>
                 <pre className="code">{a.res}</pre>
@@ -327,6 +338,7 @@ export default function UnderTheHood() {
           </div>
         </div>
       </div>
+      </div>}
       </div>
     </section>
   );

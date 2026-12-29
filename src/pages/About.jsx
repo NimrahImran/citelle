@@ -69,7 +69,7 @@ function ContactForm() {
         <>
           <div>
             <h3 className="serif" style={{ fontSize: 34 }}>Send a message</h3>
-            <p className="muted" style={{ margin: '6px 0 0', fontSize: 14.5 }}>Tell me about your documents and what your team needs to find in them.</p>
+            <p className="muted" style={{ margin: '6px 0 0', fontSize: 15 }}>Tell me about your documents and what your team needs to find in them.</p>
           </div>
           <div className="form-row">
             <div className="field">
@@ -98,7 +98,7 @@ function ContactForm() {
           <div className="hp" aria-hidden="true"><label htmlFor="website">Website</label><input id="website" tabIndex={-1} autoComplete="off" value={form.website} onChange={set('website')} /></div>
           {serverError && <p className="err" role="alert" style={{ margin: 0 }}>{serverError}</p>}
           <button className="btn btn-primary" disabled={state === 'sending'} style={{ justifySelf: 'start' }}>{state === 'sending' ? 'Sending…' : <>Send message <Send size={16} style={{ transform: 'rotate(90deg)' }} /></>}</button>
-          <p style={{ margin: 0, fontSize: 12.5, color: 'var(--dim)' }}>Your email is used only to reply to you.</p>
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--dim)' }}>Your email is used only to reply to you.</p>
         </>
       )}
     </form>
@@ -119,9 +119,8 @@ export default function About() {
             <p>I build AI that people can actually use and trust: document assistants like Citelle, chatbots and automation that save real hours, and prediction models that turn data into decisions.</p>
           </div>
           <div className="portrait-card" data-reveal>
-            <span className="mono-badge">N</span>
-            <h3>{SITE.owner}</h3>
-            <span>{SITE.role} · RAG systems, chatbots and AI automation</span>
+            <blockquote>“An answer is only as trustworthy as the source you can show for it.”</blockquote>
+            <div className="sig"><Logo size={40} /><div><h3>{SITE.owner}</h3><span>{SITE.role} · RAG systems, chatbots and AI automation</span></div></div>
           </div>
         </header>
       </div>

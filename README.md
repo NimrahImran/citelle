@@ -31,12 +31,13 @@ Built by **Nimra Imran**, AI Engineer.
 | **3D hero** | A Three.js scene: rippling water, drifting mist, a floating room with a live mirrored reflection, light motes, pointer parallax and a scroll camera move; a static fallback without WebGL |
 | **Multi-PDF library** | Up to 8 PDFs at once; switch files on and off to narrow the search |
 | **Page-level citations** | Coral page chips open the cited page full screen, growing out of the chip, beside the exact passage |
-| **Why RAG film** | A 30-second scene on a café table, computed frame by frame from time, so it plays live in the page and exports to MP4 |
-| **Honest refusals** | Similarity threshold before the model, plus a strict refusal rule in the prompt |
+| **Why RAG film** | A 30-second scene on a glass table-top: the screen and a glass keyboard are mapped onto the glass with a perspective transform, the hands sit above the keys, and each key lights up as it is typed. Computed from time, so it plays live and exports to MP4 |
+| **Honest refusals** | Off-topic questions are refused. Basic questions on the documents' own subject that the files assume ("what is AI?") get a short answer clearly labelled as general, not from the files |
+| **Same-language replies** | Every message is answered in its own language, even when one chat mixes English, Urdu and Roman Urdu |
 | **Hybrid retrieval** | Gemini embeddings (cosine) + BM25 keyword search, merged with reciprocal rank fusion |
 | **Urdu and scanned PDFs** | Pages that are scanned, or Urdu pages whose stored text comes out scrambled (common with Nastaliq fonts), are read from the page image by a Gemini vision model |
 | **Private by design** | PDFs are parsed in the browser with PDF.js and never stored on the server |
-| **Streaming answers** | NDJSON streaming with an automatic model fallback chain |
+| **Streaming answers** | NDJSON streaming; if a Gemini model is busy or out of quota the next one answers, with Gemma models as a last line before direct quotes |
 | **Graceful degradation** | Without the AI service, keyword search returns direct quotes, clearly labelled |
 | **Technical view** | Architecture, live retrieval inspector, threshold slider, evaluation set, API reference |
 | **Private inbox** | Contact messages are saved to a private Vercel Blob store and emailed; `/inbox` opens them with a password checked on the server |

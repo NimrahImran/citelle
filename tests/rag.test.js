@@ -171,3 +171,34 @@ describe('small talk', async () => {
     expect(smallTalk('hello, what is overfitting and how do I stop it?')).toBeNull();
   });
 });
+
+describe('reply language and small talk', async () => {
+  const { detectLanguage, smallTalk, TEXTS } = await import('../src/lib/rag.js');
+  it('detects the language of each message', () => {
+    expect(detectLanguage('What is AI?')).toBe('english');
+    expect(detectLanguage('AI kya hai?')).toBe('roman');
+    expect(detectLanguage('AI ki tareef kya hai')).toBe('roman');
+    expect(detectLanguage('Overfitting kya hota hai aur isay kaise rokte hain?')).toBe('roman');
+    expect(detectLanguage('اے آئی کیا ہے؟')).toBe('urdu');
+    expect(detectLanguage('What is the difference between precision and recall?')).toBe('english');
+  });
+  it('answers greetings in the same language', () => {
+    expect(smallTalk('hello')).toBe(TEXTS.english.hello);
+    expect(smallTalk('hello kaise ho')).toBe(TEXTS.roman.howAreYou);
+    expect(smallTalk('السلام علیکم')).toBe(TEXTS.urdu.salam);
+    expect(smallTalk('shukriya')).toBe(TEXTS.roman.thanks);
+    expect(smallTalk('AI kya hai')).toBeNull();
+  });
+});
+
+describe('model fallback order', async () => {
+  const { rankGenerationModels } = await import('../api/_lib/gemini.js');
+  it('puts Gemma after every Gemini flash model', () => {
+    expect(rankGenerationModels(['gemma-3-27b-it', 'gemini-2.5-flash', 'gemma-3-12b-it', 'gemma-3-1b-it', 'gemini-3.8-flash-lite']))
+      .toEqual(['gemini-3.8-flash-lite', 'gemini-2.5-flash', 'gemma-3-27b-it', 'gemma-3-12b-it']);
+  });
+  it('tells the model which language to write in', async () => {
+    const { buildUserMessage } = await import('../api/answer.js');
+    expect(buildUserMessage('AI kya hai', [{ file: 'a.pdf', page: '1', text: 'x' }], 'roman')).toMatch(/Reply language: Roman Urdu/);
+  });
+});

@@ -1,7 +1,7 @@
 // The document library that lives in the browser: documents, chunks, vectors and the ask() pipeline.
 import {
   SETTINGS, buildBM25, searchBM25, searchVectors, decide, chunkDocument, normalizeWhitespace,
-  stripRepeatingLines, embedText, dequantize, l2normalize, parseCitations, isRefusal, extractiveAnswer, REFUSAL, smallTalk,
+  stripRepeatingLines, embedText, dequantize, l2normalize, parseCitations, isRefusal, extractiveAnswer, REFUSAL, smallTalk, detectLanguage, TEXTS,
 } from './rag.js';
 import { extractPdf, pageQuality } from './pdf.js';
 import { idbGet, idbSet } from './idb.js';
@@ -324,17 +324,24 @@ export async function retrieve(question, { threshold = SETTINGS.minSemantic, top
 }
 
 // The full question-answering pipeline. Yields events for the UI.
+// A reply that starts with this tag was written partly from general knowledge, because the files talk
+// about the topic without explaining the exact point asked. The UI labels such answers.
+export const GENERAL_TAG = /^\s*\[GENERAL\]\s*/i;
+
+// The full question-answering pipeline. Yields events for the UI.
 export async function* ask(question, history = []) {
+  const lang = detectLanguage(question);
+  const T = TEXTS[lang];
   const hello = smallTalk(question);
   if (hello) {
-    yield { type: 'final', refused: false, text: hello, sources: [], used: [], mode: 'chat' };
+    yield { type: 'final', refused: false, text: hello, sources: [], used: [], mode: 'chat', lang };
     return;
   }
   yield { type: 'status', step: 'search' };
   const r = await retrieve(question);
   yield { type: 'retrieval', ...r };
   if (!r.decision.answer) {
-    yield { type: 'final', refused: true, reason: r.decision.reason, text: REFUSAL, sources: [], used: [], mode: r.mode, note: r.note };
+    yield { type: 'final', refused: true, reason: r.decision.reason, text: REFUSAL, sources: [], used: [], mode: r.mode, note: r.note, lang };
     return;
   }
   const sources = r.hits.map((h) => h.chunk);
@@ -346,7 +353,7 @@ export async function* ask(question, history = []) {
       const res = await fetch('/api/answer', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ question, sources: sources.map(({ file, page, text: t }) => ({ file, page, text: t })), history }),
+        body: JSON.stringify({ question, lang, sources: sources.map(({ file, page, text: t }) => ({ file, page, text: t })), history }),
       });
       if (!res.ok || !res.body) throw new Error('answer failed');
       const reader = res.body.getReader();
@@ -364,17 +371,24 @@ export async function* ask(question, history = []) {
           if (!line.trim()) continue;
           const ev = JSON.parse(line);
           if (ev.type === 'meta') model = ev.model;
-          if (ev.type === 'delta') { text += ev.text; yield { type: 'delta', text }; }
+          if (ev.type === 'delta') {
+            text += ev.text;
+            // Hold back the first few characters until we know whether the reply starts with the tag.
+            if (text.length > 10 || !'[GENERAL]'.startsWith(text.trim().slice(0, 9).toUpperCase())) {
+              yield { type: 'delta', text: text.replace(GENERAL_TAG, ''), general: GENERAL_TAG.test(text) };
+            }
+          }
           if (ev.type === 'error') failed = true;
         }
       }
       if (failed || !text.trim()) throw new Error('empty answer');
-      if (isRefusal(text)) {
-        yield { type: 'final', refused: true, reason: 'model', text: REFUSAL, sources: [], used: [], mode: r.mode, model };
+      if (isRefusal(text.replace(GENERAL_TAG, ''))) {
+        yield { type: 'final', refused: true, reason: 'model', text: REFUSAL, sources: [], used: [], mode: r.mode, model, lang };
         return;
       }
-      const { text: cleaned, used } = parseCitations(text, sources.length);
-      yield { type: 'final', refused: false, text: cleaned, sources, used, mode: 'semantic', model };
+      const general = GENERAL_TAG.test(text);
+      const { text: cleaned, used } = parseCitations(text.replace(GENERAL_TAG, ''), sources.length);
+      yield { type: 'final', refused: false, text: cleaned, sources, used, mode: 'semantic', model, general, lang };
       return;
     } catch {
       // Fall through to the quote-based answer.
@@ -382,8 +396,8 @@ export async function* ask(question, history = []) {
   }
   const quotes = extractiveAnswer(question, sources);
   if (!quotes.length) {
-    yield { type: 'final', refused: true, reason: 'no-quote', text: REFUSAL, sources: [], used: [], mode: 'keyword', note: r.note };
+    yield { type: 'final', refused: true, reason: 'no-quote', text: REFUSAL, sources: [], used: [], mode: 'keyword', note: r.note, lang };
     return;
   }
-  yield { type: 'final', refused: false, quotes, sources, used: [...new Set(quotes.map((q) => q.source))], mode: 'keyword', note: r.note || (r.mode === 'semantic' ? 'The writing service was busy, so these are direct quotes from your documents.' : null) };
+  yield { type: 'final', refused: false, quotes, sources, used: [...new Set(quotes.map((q) => q.source))], mode: 'keyword', note: T.busy, lang };
 }
